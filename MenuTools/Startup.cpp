@@ -7,23 +7,14 @@ Startup::Startup()
 {
 	ZeroMemory(&si, sizeof(STARTUPINFO));
 	si.cb = sizeof(STARTUPINFO);
-	ZeroMemory(&pi, sizeof(PROCESS_INFORMATION));
 	hJob = NULL;
 	flags = NONE;
+	bPrimary = FALSE;
 }
 
 Startup::~Startup()
 {
 	// Close only the handles that were opened
-	if (pi.hProcess)
-	{
-		CloseHandle(pi.hProcess);
-	}
-	if (pi.hThread)
-	{
-		CloseHandle(pi.hThread);
-	}
-
 	if (hJob)
 	{
 		CloseHandle(hJob);
@@ -57,6 +48,37 @@ BOOL Startup::ParseFlags(LPCWSTR lpCmdLine)
 
 BOOL Startup::CreateJob()
 {
+	// The job is created by the primary process, the helpers run inside it
+	HANDLE hExistingJob = OpenJobObject(JOB_OBJECT_QUERY, FALSE, MT_JOB_NAME);
+	if (hExistingJob)
+	{
+		// Check if application is a helper started by the primary process
+		BOOL bIsJob = FALSE;
+		if (!IsProcessInJob(GetCurrentProcess(), hExistingJob, &bIsJob))
+		{
+			bIsJob = FALSE;
+		}
+		CloseHandle(hExistingJob);
+
+		// Otherwise, can't run more than one instance
+		return bIsJob;
+	}
+	else if (GetLastError() != ERROR_FILE_NOT_FOUND)
+	{
+		// The job exists, but it can't be opened
+		return FALSE;
+	}
+
+	const USHORT nativeMachine = GetNativeMachine();
+
+#if !MT_DEBUG_STANDALONE
+	// Started directly with a build that is not the native one: start the native one instead
+	if (nativeMachine != MT_MACHINE_CURRENT && RedirectToNative(nativeMachine))
+	{
+		return FALSE;
+	}
+#endif
+
 	// Create a job
 	hJob = CreateJobObject(NULL, MT_JOB_NAME);
 	if (!hJob)
@@ -64,82 +86,97 @@ BOOL Startup::CreateJob()
 		return FALSE;
 	}
 
-	// Save the error right away, the calls below may overwrite it
-	const DWORD dwErr = GetLastError();
-
-#ifdef _WIN64
-#if !MT_DEBUG_ONLY_X64
-	// Check if application x64 is running with a job
-	BOOL bIsJob;
-	if (!IsProcessInJob(GetCurrentProcess(), hJob, &bIsJob))
+	// Another instance created the job in the meantime
+	if (GetLastError() == ERROR_ALREADY_EXISTS)
 	{
 		return FALSE;
 	}
 
-	// Not running inside a job
-	if (!bIsJob)
-	{
-		return FALSE;
-	}
-#endif
-#endif
+	bPrimary = TRUE;
 
-	// If the job already exists
-	if (dwErr == ERROR_ALREADY_EXISTS)
-	{
-#ifdef _WIN64
-		// Close the job handle
-		CloseHandle(hJob);
-		hJob = NULL;
-		// Don't create child and allow process creation
-		return TRUE;
-#else
-		// Can't run more than one instance
-		return FALSE;
-#endif
-	}
-
-#ifndef _WIN64
-#if !MT_DEBUG_ONLY_X86
-	// Check if application x86 is running on Windows x64
-	BOOL bIsWOW64;
-	if (!IsWow64Process(GetCurrentProcess(), &bIsWOW64))
-	{
-		return FALSE;
-	}
-
-	// Create a child to handle x64 processes
-	if (bIsWOW64)
-	{
-		return CreateJobChild();
-	}
-#endif
-#endif
-
-	return TRUE;
-}
-
-BOOL Startup::CreateJobChild()
-{
+#if !MT_DEBUG_STANDALONE
 	// Causes all processes associated with the job to terminate when the last handle to the job is closed.
 	JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli = { 0 };
 	jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
 	if (!SetInformationJobObject(hJob, JobObjectExtendedLimitInformation, &jeli, sizeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION)))
 	{
+		// Run without helpers, they would outlive the primary process
+		LOGMESSAGE("SetInformationJobObject failed: %u", GetLastError());
+		return TRUE;
+	}
+
+	// Architectures the system can run (the current one is skipped)
+	USHORT machines[2] = {};
+	switch (nativeMachine)
+	{
+	case IMAGE_FILE_MACHINE_AMD64:
+		machines[0] = IMAGE_FILE_MACHINE_AMD64;
+		machines[1] = IMAGE_FILE_MACHINE_I386;
+		break;
+	}
+
+	// Create a child to handle the processes of each other architecture; they are optional,
+	// so the primary process keeps running if one is missing or the system can't run it
+	for (USHORT machine : machines)
+	{
+		if (machine && machine != MT_MACHINE_CURRENT)
+		{
+			CreateJobChild(GetExeName(machine));
+		}
+	}
+#endif
+
+	return TRUE;
+}
+
+BOOL Startup::RedirectToNative(USHORT nativeMachine)
+{
+	LPCWSTR lpExeName = GetExeName(nativeMachine);
+	if (!lpExeName)
+	{
 		return FALSE;
 	}
 
-	// Full path of the x64 executable, since the working directory is not defined when started by a scheduled task
 	WCHAR szExePath[MAX_PATH] = {};
-	GetModuleFileNameW(NULL, szExePath, MAX_PATH);
-	WCHAR* pSlash = wcsrchr(szExePath, L'\\');
-	if (pSlash)
+	GetExePath(lpExeName, szExePath, MAX_PATH);
+	if (GetFileAttributesW(szExePath) == INVALID_FILE_ATTRIBUTES)
 	{
-		*(pSlash + 1) = L'\0';
+		return FALSE;
 	}
-	wcscat_s(szExePath, MT_EXE_NAME64);
+
+	// Pass the arguments on
+	WCHAR szCmdLine[MAX_PATH + 16] = {};
+	swprintf_s(szCmdLine, L"\"%s\"%s", szExePath, (flags & HIDE_TRAY) ? L" -hide" : L"");
+
+	PROCESS_INFORMATION pi = {};
+	if (!CreateProcessW(szExePath, szCmdLine, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+	{
+		LOGMESSAGE("Failed to start %s: %u", szExePath, GetLastError());
+		return FALSE;
+	}
+
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+
+	return TRUE;
+}
+
+BOOL Startup::CreateJobChild(LPCWSTR lpExeName)
+{
+	if (!lpExeName)
+	{
+		return FALSE;
+	}
+
+	WCHAR szExePath[MAX_PATH] = {};
+	GetExePath(lpExeName, szExePath, MAX_PATH);
+	if (GetFileAttributesW(szExePath) == INVALID_FILE_ATTRIBUTES)
+	{
+		return FALSE;
+	}
 
 	// Creates a new process is created in a suspended state
+	PROCESS_INFORMATION pi = {};
 	if (!CreateProcessW(szExePath, NULL, NULL, NULL, FALSE,
 			CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB,
 			NULL, NULL, &si, &pi))
@@ -149,24 +186,88 @@ BOOL Startup::CreateJobChild()
 				CREATE_SUSPENDED,
 				NULL, NULL, &si, &pi))
 		{
+			LOGMESSAGE("Failed to start %s: %u", szExePath, GetLastError());
 			return FALSE;
 		}
 	}
 
+	BOOL bResult = FALSE;
+
 	// Assigns a process to an existing job object
 	if (!AssignProcessToJobObject(hJob, pi.hProcess))
 	{
-		// Don't leave the child suspended forever
-		TerminateProcess(pi.hProcess, 1);
-		return FALSE;
+		LOGMESSAGE("AssignProcessToJobObject failed: %u", GetLastError());
+	}
+	// Execution of the thread is resumed
+	else if (ResumeThread(pi.hThread) == (DWORD)-1)
+	{
+		LOGMESSAGE("ResumeThread failed: %u", GetLastError());
+	}
+	else
+	{
+		bResult = TRUE;
 	}
 
-	// Execution of the thread is resumed
-	if (ResumeThread(pi.hThread) == (DWORD)-1)
+	// Don't leave the child suspended forever
+	if (!bResult)
 	{
 		TerminateProcess(pi.hProcess, 1);
-		return FALSE;
 	}
 
-	return TRUE;
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+
+	return bResult;
+}
+
+USHORT Startup::GetNativeMachine()
+{
+	// IsWow64Process2 is available since Windows 10 1709
+	typedef BOOL(WINAPI * LPFN_ISWOW64PROCESS2)(HANDLE, USHORT*, USHORT*);
+	HMODULE hKernel32 = GetModuleHandleW(L"kernel32.dll");
+	LPFN_ISWOW64PROCESS2 fnIsWow64Process2 = hKernel32 ? (LPFN_ISWOW64PROCESS2)GetProcAddress(hKernel32, "IsWow64Process2") : NULL;
+	if (fnIsWow64Process2)
+	{
+		USHORT processMachine = 0;
+		USHORT nativeMachine = 0;
+		if (fnIsWow64Process2(GetCurrentProcess(), &processMachine, &nativeMachine))
+		{
+			return nativeMachine;
+		}
+	}
+
+	// Windows 7 and 8 don't run on ARM64, so a process under WOW64 means x64
+	BOOL bIsWOW64 = FALSE;
+	if (IsWow64Process(GetCurrentProcess(), &bIsWOW64) && bIsWOW64)
+	{
+		return IMAGE_FILE_MACHINE_AMD64;
+	}
+
+	return MT_MACHINE_CURRENT;
+}
+
+LPCWSTR Startup::GetExeName(USHORT machine)
+{
+	switch (machine)
+	{
+	case IMAGE_FILE_MACHINE_I386:
+		return MT_EXE_NAME_X86;
+	case IMAGE_FILE_MACHINE_AMD64:
+		return MT_EXE_NAME_X64;
+	default:
+		return NULL;
+	}
+}
+
+void Startup::GetExePath(LPCWSTR lpExeName, LPWSTR lpExePath, size_t cchExePath)
+{
+	// Full path in the directory of the application, since the working directory
+	// is not defined when started by a scheduled task
+	GetModuleFileNameW(NULL, lpExePath, (DWORD)cchExePath);
+	WCHAR* pSlash = wcsrchr(lpExePath, L'\\');
+	if (pSlash)
+	{
+		*(pSlash + 1) = L'\0';
+	}
+	wcscat_s(lpExePath, cchExePath, lpExeName);
 }

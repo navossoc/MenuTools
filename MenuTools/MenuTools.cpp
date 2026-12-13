@@ -46,15 +46,7 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 	}
 
 	// Initialize global strings
-	BOOL bIsWOW64;
-	if (IsWow64Process(GetCurrentProcess(), &bIsWOW64))
-	{
-		LoadString(hInstance, bIsWOW64 ? IDS_APP_TITLE64 : IDS_APP_TITLE, szTitle, MAX_LOADSTRING);
-	}
-	else
-	{
-		LoadString(hInstance, BUILD(IDS_APP_TITLE), szTitle, MAX_LOADSTRING);
-	}
+	LoadString(hInstance, MT_IDS_APP_TITLE, szTitle, MAX_LOADSTRING);
 	LoadString(hInstance, IDC_MENUTOOLS, szWindowClass, MAX_LOADSTRING);
 	MyRegisterClass(hInstance);
 
@@ -64,24 +56,25 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		return FALSE;
 	}
 
-#ifndef _WIN64
-	// Create tray icon
+	// Create tray icon (primary process only)
 	TrayIcon tray(g_hWnd);
-	tray.SetCallBackMessage(MT_TRAY_MESSAGE);
-	uTrayId = tray.Show();
-	if (!uTrayId)
+	if (startup.bPrimary)
 	{
-		// TODO: L10n
-		MessageBox(g_hWnd, _T("Failed to create tray icon!"), szTitle, MB_OK);
-		return FALSE;
-	}
+		tray.SetCallBackMessage(MT_TRAY_MESSAGE);
+		uTrayId = tray.Show();
+		if (!uTrayId)
+		{
+			// TODO: L10n
+			MessageBox(g_hWnd, _T("Failed to create tray icon!"), szTitle, MB_OK);
+			return FALSE;
+		}
 
-	// Hide it...
-	if (startup.flags & Startup::HIDE_TRAY)
-	{
-		tray.Hide();
+		// Hide it...
+		if (startup.flags & Startup::HIDE_TRAY)
+		{
+			tray.Hide();
+		}
 	}
-#endif
 
 	// Install wide hooks
 	Hooks hooks;
@@ -171,7 +164,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
 	switch (message)
 	{
-#ifndef _WIN64
 		// Notify icon message
 	case MT_TRAY_MESSAGE:
 	{
@@ -197,7 +189,6 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
 		return DefWindowProc(hWnd, message, wParam, lParam);
 	}
-#endif
 	case WM_COMMAND:
 		wmId = LOWORD(wParam);
 		wmEvent = HIWORD(wParam);

@@ -17,12 +17,19 @@ public:
 
 	int flags;
 
+	// Primary process: owns the job and the tray icon, and starts the helpers
+	BOOL bPrimary;
+
 private:
-	BOOL CreateJobChild();
+	BOOL RedirectToNative(USHORT nativeMachine);
+	BOOL CreateJobChild(LPCWSTR lpExeName);
+
+	static USHORT GetNativeMachine();
+	static LPCWSTR GetExeName(USHORT machine);
+	static void GetExePath(LPCWSTR lpExeName, LPWSTR lpExePath, size_t cchExePath);
 
 	// Members
 protected:
 	HANDLE hJob;
 	STARTUPINFO si;
-	PROCESS_INFORMATION pi;
 };

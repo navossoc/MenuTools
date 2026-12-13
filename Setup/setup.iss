@@ -7,7 +7,6 @@
 #define MyAppVersion                    "1.0.2"
 #define MyAppPublisher                  "Rafael Cossovan de França"
 #define MyAppURL                        "http://www.navossoc.com/menutools/"
-#define MyAppExeName                    "MenuTools_x86.exe"
 #define MyAppWindowClass                "MENUTOOLS"
 
 [Setup]
@@ -74,22 +73,31 @@ Source: "Setup\icon\*"; DestDir: "{app}\icon"; Flags: ignoreversion recursesubdi
 Source: "Setup\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{code:GetMainExeName}"
 Name: "{group}\{cm:ProgramOnTheWeb,{#MyAppName}}"; Filename: "{#MyAppURL}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startupicon
+Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\{code:GetMainExeName}"; Tasks: desktopicon
+Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{code:GetMainExeName}"; Tasks: startupicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall runascurrentuser skipifsilent
+Filename: "{app}\{code:GetMainExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall runascurrentuser skipifsilent
 Filename: "schtasks"; \
-    Parameters: "/Create /SC ONLOGON /TN ""{#MyAppName}"" /TR ""'{app}\{#MyAppExeName}'"" /RL HIGHEST /F"; \
+    Parameters: "/Create /SC ONLOGON /TN ""{#MyAppName}"" /TR ""'{app}\{code:GetMainExeName}'"" /RL HIGHEST /F"; \
     Flags: runhidden; Tasks: startupicon
 
 [UninstallRun]
 Filename: "schtasks"; Parameters: "/Delete /TN ""{#MyAppName}"" /F"; Flags: runhidden
 
 [Code]
+function GetMainExeName(Param: String): String;
+begin
+  // Native build of the system, it starts the builds of the other architectures as helpers
+  if Is64BitInstallMode then
+    Result := 'MenuTools_x64.exe'
+  else
+    Result := 'MenuTools_x86.exe';
+end;
+
 function InitializeUninstall(): Boolean;
 begin
   Result := True;

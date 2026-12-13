@@ -21,7 +21,7 @@ BOOL Hooks::Install()
 	{
 		*(pSlash + 1) = L'\0';
 	}
-	wcscat_s(szDllPath, BUILD(MT_DLL_NAME));
+	wcscat_s(szDllPath, MT_DLL_CURRENT);
 
 	HMODULE hModDLL = LoadLibraryW(szDllPath);
 	if (!hModDLL)
