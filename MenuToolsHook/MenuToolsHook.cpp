@@ -27,6 +27,19 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		break;
 	}
+	// The frame of the UWP apps (ApplicationFrameHost) shows the system menu without the menu notifications
+	// above: install the items when the frame is activated (issue #2). Only there, since for the other windows
+	// the items would be installed before the window adds its own items, and the IDs could collide again
+	case WM_NCACTIVATE:
+	{
+		WCHAR szClass[32] = {};
+		if (wParam && GetClassNameW(hWnd, szClass, ARRAYSIZE(szClass)) && wcscmp(szClass, L"ApplicationFrameWindow") == 0 &&
+			MenuTools::Install(hWnd))
+		{
+			MenuTools::Status(hWnd);
+		}
+		break;
+	}
 	case MT_HOOK_MSG_TRAY:
 	{
 		// Process tray messages
