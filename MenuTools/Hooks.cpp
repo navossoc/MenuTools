@@ -62,8 +62,9 @@ BOOL Hooks::Install()
 
 BOOL Hooks::Uninstall()
 {
-	// Send a especial message to remove menus
-	SendMessage(HWND_BROADCAST, MT_HOOK_MSG_QUIT, NULL, NULL);
+	// Send a especial message to remove menus, with a timeout so a hung window can't block the exit
+	DWORD_PTR dwResult = 0;
+	SendMessageTimeout(HWND_BROADCAST, MT_HOOK_MSG_QUIT, 0, 0, SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 200, &dwResult);
 
 	BOOL bRetn = TRUE;
 
@@ -78,6 +79,11 @@ BOOL Hooks::Uninstall()
 	{
 		bRetn = FALSE;
 	}
+
+	// The hook DLL is only unloaded from a process when one of its threads processes a message:
+	// wake the idle GUI threads, so Windows unloads it right away
+	SendMessageTimeout(HWND_BROADCAST, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 200, &dwResult);
+	PostMessage(HWND_BROADCAST, WM_NULL, 0, 0);
 
 	return bRetn;
 }

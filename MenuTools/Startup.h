@@ -1,3 +1,5 @@
+#include <vector>
+
 class Startup
 {
 public:
@@ -14,6 +16,9 @@ public:
 
 	BOOL ParseFlags(LPCWSTR lpCmdLine);
 	BOOL CreateJob();
+
+	// Stops the helpers cleanly (called when MenuTools quits)
+	VOID StopHelpers();
 
 	int flags;
 
@@ -32,4 +37,7 @@ private:
 protected:
 	HANDLE hJob;
 	STARTUPINFO si;
+
+	// Helpers started by the primary process (only the process handle and the thread id are kept)
+	std::vector<PROCESS_INFORMATION> helpers;
 };

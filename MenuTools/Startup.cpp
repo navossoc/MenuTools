@@ -14,11 +14,38 @@ Startup::Startup()
 
 Startup::~Startup()
 {
+	StopHelpers();
+
 	// Close only the handles that were opened
 	if (hJob)
 	{
 		CloseHandle(hJob);
 	}
+}
+
+VOID Startup::StopHelpers()
+{
+	if (helpers.empty())
+	{
+		return;
+	}
+
+	// Ask each helper to quit, so it removes its hooks and lets Windows unload its DLL;
+	// the ones still running after a while are terminated when the job is closed
+	std::vector<HANDLE> handles;
+	for (const PROCESS_INFORMATION& helper : helpers)
+	{
+		PostThreadMessage(helper.dwThreadId, WM_QUIT, 0, 0);
+		handles.push_back(helper.hProcess);
+	}
+
+	WaitForMultipleObjects((DWORD)handles.size(), handles.data(), TRUE, 2000);
+
+	for (HANDLE hProcess : handles)
+	{
+		CloseHandle(hProcess);
+	}
+	helpers.clear();
 }
 
 BOOL Startup::ParseFlags(LPCWSTR lpCmdLine)
@@ -213,16 +240,21 @@ BOOL Startup::CreateJobChild(LPCWSTR lpExeName)
 		bResult = TRUE;
 	}
 
-	// Don't leave the child suspended forever
-	if (!bResult)
+	CloseHandle(pi.hThread);
+
+	if (bResult)
 	{
-		TerminateProcess(pi.hProcess, 1);
+		// Keep the process, to stop it cleanly when MenuTools quits
+		pi.hThread = NULL;
+		helpers.push_back(pi);
+		return TRUE;
 	}
 
-	CloseHandle(pi.hThread);
+	// Don't leave the child suspended forever
+	TerminateProcess(pi.hProcess, 1);
 	CloseHandle(pi.hProcess);
 
-	return bResult;
+	return FALSE;
 }
 
 USHORT Startup::GetNativeMachine()
