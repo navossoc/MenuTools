@@ -10,6 +10,7 @@ Startup::Startup()
 	hJob = NULL;
 	flags = NONE;
 	bPrimary = FALSE;
+	bAnotherInstance = FALSE;
 }
 
 Startup::~Startup()
@@ -88,11 +89,13 @@ BOOL Startup::CreateJob()
 		CloseHandle(hExistingJob);
 
 		// Otherwise, can't run more than one instance
+		bAnotherInstance = !bIsJob;
 		return bIsJob;
 	}
 	else if (GetLastError() != ERROR_FILE_NOT_FOUND)
 	{
 		// The job exists, but it can't be opened
+		bAnotherInstance = TRUE;
 		return FALSE;
 	}
 
@@ -116,6 +119,7 @@ BOOL Startup::CreateJob()
 	// Another instance created the job in the meantime
 	if (GetLastError() == ERROR_ALREADY_EXISTS)
 	{
+		bAnotherInstance = TRUE;
 		return FALSE;
 	}
 

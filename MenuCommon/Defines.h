@@ -27,6 +27,9 @@
 #define MT_JOB_NAME					  _T("MenuToolsJob")
 #define MT_SHARED_CONFIG_NAME		  _T("Local\\MenuToolsSharedConfig")
 
+// Asks the primary process to show the settings window (MenuTools started again while running)
+#define MT_MSG_SHOW_SETTINGS		  _T("MenuToolsShowSettings")
+
 // Hook
 #define MT_HOOK_PROC_CWP			  "CallWndProc"
 #define MT_HOOK_PROC_GMP			  "GetMsgProc"

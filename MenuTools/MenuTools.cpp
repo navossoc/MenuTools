@@ -25,6 +25,7 @@ TCHAR szWindowClass[MAX_LOADSTRING]; // the main window class name
 UINT uTrayId;
 TrayIcon* g_pTray = NULL; // tray icon of the primary process
 BOOL g_bTrayHidden = FALSE;
+UINT g_uShowSettings = 0; // registered in the primary process only
 UINT g_uTaskbarCreated = 0;
 UINT g_uTrayRetries = 0;
 
@@ -38,6 +39,7 @@ BOOL InitInstance(HINSTANCE, int);
 void ShowTrayIcon();
 void ApplySettings(const AppSettings& settings);
 void OpenSettings();
+void ShowSettingsOfRunningInstance(HINSTANCE hInstance);
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 INT_PTR CALLBACK About(HWND, UINT, WPARAM, LPARAM);
 
@@ -70,6 +72,12 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 	// Single instance
 	if (!startup.CreateJob())
 	{
+		// Started again while running: show the settings of the running instance, the way back to them
+		// when the tray icon is hidden
+		if (startup.bAnotherInstance)
+		{
+			ShowSettingsOfRunningInstance(hInstance);
+		}
 		return FALSE;
 	}
 
@@ -112,6 +120,10 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		// the message comes from a process with lower integrity, so allow it through UIPI when elevated
 		g_uTaskbarCreated = RegisterWindowMessage(_T("TaskbarCreated"));
 		ChangeWindowMessageFilterEx(g_hWnd, g_uTaskbarCreated, MSGFLT_ALLOW, NULL);
+
+		// Asked by another instance to show the settings; allowed through UIPI, since that instance may not be elevated
+		g_uShowSettings = RegisterWindowMessage(MT_MSG_SHOW_SETTINGS);
+		ChangeWindowMessageFilterEx(g_hWnd, g_uShowSettings, MSGFLT_ALLOW, NULL);
 
 		g_bTrayHidden = (startup.flags & Startup::HIDE_TRAY) || g_settings.hideTrayIcon;
 		if (!g_bTrayHidden)
@@ -217,6 +229,32 @@ void ShowTrayIcon()
 }
 
 //
+//  FUNCTION: ShowSettingsOfRunningInstance(HINSTANCE)
+//
+//  PURPOSE: Asks the running instance to show its settings window.
+//
+//  COMMENTS:
+//
+//        The message is posted to every MenuTools window; only the primary process handles it.
+//
+void ShowSettingsOfRunningInstance(HINSTANCE hInstance)
+{
+	LoadString(hInstance, IDC_MENUTOOLS, szWindowClass, MAX_LOADSTRING);
+	const UINT uShowSettings = RegisterWindowMessage(MT_MSG_SHOW_SETTINGS);
+
+	HWND hWnd = NULL;
+	while ((hWnd = FindWindowEx(NULL, hWnd, szWindowClass, NULL)) != NULL)
+	{
+		// This process is in the foreground (it was just started): let the running one show its window in front
+		DWORD dwProcessId = 0;
+		GetWindowThreadProcessId(hWnd, &dwProcessId);
+		AllowSetForegroundWindow(dwProcessId);
+
+		PostMessage(hWnd, uShowSettings, 0, 0);
+	}
+}
+
+//
 //  FUNCTION: OpenSettings()
 //
 //  PURPOSE: Shows the settings window.
@@ -266,6 +304,13 @@ void ApplySettings(const AppSettings& settings)
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	int wmId, wmEvent;
+
+	// Another instance asked to show the settings
+	if (g_uShowSettings && message == g_uShowSettings)
+	{
+		OpenSettings();
+		return 0;
+	}
 
 	// The taskbar was created again, the tray icon must be added again
 	if (g_pTray && !g_bTrayHidden && g_uTaskbarCreated && message == g_uTaskbarCreated)

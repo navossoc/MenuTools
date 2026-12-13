@@ -29,6 +29,9 @@ public:
 	// Primary process: owns the job and the tray icon, and starts the helpers
 	BOOL bPrimary;
 
+	// CreateJob failed because MenuTools is already running
+	BOOL bAnotherInstance;
+
 private:
 	BOOL RedirectToNative(USHORT nativeMachine);
 	BOOL CreateJobChild(LPCWSTR lpExeName);
