@@ -265,8 +265,18 @@ void ShowSettingsOfRunningInstance(HINSTANCE hInstance)
 //
 void OpenSettings()
 {
+	// Already open: brought to the front
 	AppSettings settings = g_settings;
+	if (SettingsDialog::IsOpen())
+	{
+		SettingsDialog::Show(hInst, g_hWnd, settings, ApplySettings);
+		return;
+	}
+
+	// The keyboard shortcuts are suspended while the window is open, so their keys can be pressed in it
+	Shortcuts::Unregister(g_hWnd);
 	SettingsDialog::Show(hInst, g_hWnd, settings, ApplySettings);
+	Shortcuts::Register(g_hWnd, g_settings);
 }
 
 //
@@ -295,8 +305,7 @@ void ApplySettings(const AppSettings& settings)
 	}
 	g_bTrayHidden = g_settings.hideTrayIcon;
 
-	// Keyboard shortcuts
-	Shortcuts::Register(g_hWnd, g_settings);
+	// The keyboard shortcuts are registered again when the window is closed
 }
 
 //

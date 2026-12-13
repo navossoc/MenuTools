@@ -17,6 +17,7 @@ namespace
 	{
 		PAGE_GENERAL,
 		PAGE_MENU_ITEMS,
+		PAGE_SHORTCUTS,
 		PAGE_MOUSE,
 		PAGE_EXCLUSIONS,
 		PAGE_COUNT
@@ -29,6 +30,7 @@ namespace
 	} kPages[PAGE_COUNT] = {
 		{ _T("General"), IDD_SETTINGS_GENERAL },
 		{ _T("Menu Items"), IDD_SETTINGS_MENUITEMS },
+		{ _T("Shortcuts"), IDD_SETTINGS_SHORTCUTS },
 		{ _T("Mouse"), IDD_SETTINGS_MOUSE },
 		{ _T("Exclusions"), IDD_SETTINGS_EXCLUSIONS }
 	};
@@ -40,6 +42,16 @@ namespace
 		_T("Always on Top"),
 		_T("Minimize to Tray"),
 		_T("Roll-up")
+	};
+
+	// Text of each action of the keyboard shortcuts, in the order of HotkeyAction
+	const LPCTSTR kHotkeyActions[HK_COUNT] = {
+		_T("Always on Top"),
+		_T("Minimize to Tray"),
+		_T("Roll-up"),
+		_T("Increase Transparency"),
+		_T("Decrease Transparency"),
+		_T("Reset Transparency")
 	};
 
 	// Text of each middle click action, in the order of MiddleClickAction
@@ -58,6 +70,7 @@ namespace
 		SettingsDialog::ApplyCallback onApply;
 		BOOL bStartupTask;
 		HWND hPages[PAGE_COUNT];
+		HotkeyBinding hotkeys[HK_COUNT]; // edited in the Shortcuts page
 	};
 
 	// Posted by the pages to the window when a control changes, to update the Apply button
@@ -214,7 +227,140 @@ namespace
 		UpdateMenuItemButtons(hPage);
 	}
 
-	void LoadControls(const DialogState& state)
+	DialogState* GetState(HWND hPage)
+	{
+		return (DialogState*)GetWindowLongPtr(GetParent(hPage), DWLP_USER);
+	}
+
+	// Shortcuts page: the text of the shortcut of an action in the list
+	void UpdateShortcutRow(HWND hPage, const DialogState& state, int action)
+	{
+		const std::wstring text = SettingsManager::FormatHotkey(state.hotkeys[action]);
+		ListView_SetItemText(GetDlgItem(hPage, IDC_SET_SHORTCUTS), action, 1, const_cast<LPWSTR>(text.empty() ? L"None" : text.c_str()));
+	}
+
+	int GetSelectedAction(HWND hPage)
+	{
+		const int action = ListView_GetNextItem(GetDlgItem(hPage, IDC_SET_SHORTCUTS), -1, LVNI_SELECTED);
+		return (action >= 0 && action < HK_COUNT) ? action : -1;
+	}
+
+	// Shows the shortcut of the selected action in the box
+	void ShowSelectedShortcut(HWND hPage, const DialogState& state)
+	{
+		const int action = GetSelectedAction(hPage);
+		SetDlgItemTextW(hPage, IDC_SET_SHORTCUT_KEY, (action >= 0) ? SettingsManager::FormatHotkey(state.hotkeys[action]).c_str() : L"");
+		EnableWindow(GetDlgItem(hPage, IDC_SET_SHORTCUT_KEY), action >= 0);
+		EnableWindow(GetDlgItem(hPage, IDC_SET_SHORTCUT_CLEAR), action >= 0 && state.hotkeys[action].IsBound());
+	}
+
+	// Sets the shortcut of the selected action; another action with the same shortcut loses it
+	void SetSelectedShortcut(HWND hPage, DialogState& state, const HotkeyBinding& hotkey)
+	{
+		const int action = GetSelectedAction(hPage);
+		if (action < 0)
+		{
+			return;
+		}
+
+		for (int i = 0; i < HK_COUNT; i++)
+		{
+			if (i != action && hotkey.IsBound() && state.hotkeys[i].vk == hotkey.vk && state.hotkeys[i].modifiers == hotkey.modifiers)
+			{
+				state.hotkeys[i] = HotkeyBinding();
+				UpdateShortcutRow(hPage, state, i);
+			}
+		}
+
+		state.hotkeys[action] = hotkey;
+		UpdateShortcutRow(hPage, state, action);
+		ShowSelectedShortcut(hPage, state);
+
+		// The keys are captured by the box, without a notification of the page
+		PostMessage(GetParent(hPage), WM_SETTINGS_CHANGED, 0, 0);
+	}
+
+	// Box of the shortcut: the keys pressed in it become the shortcut of the selected action
+	LRESULT CALLBACK ShortcutBoxProc(HWND hEdit, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData)
+	{
+		DialogState* pState = (DialogState*)dwRefData;
+		const BOOL bCtrl = GetKeyState(VK_CONTROL) < 0;
+		const BOOL bAlt = GetKeyState(VK_MENU) < 0;
+		const BOOL bShift = GetKeyState(VK_SHIFT) < 0;
+		const BOOL bWin = GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0;
+
+		switch (message)
+		{
+		case WM_GETDLGCODE:
+		{
+			// Every key, except Tab, Enter and Esc without Ctrl, Alt or Win, used to move to the other controls and to
+			// close the window
+			const MSG* pMsg = (const MSG*)lParam;
+			if (pMsg && pMsg->message == WM_KEYDOWN && (pMsg->wParam == VK_TAB || pMsg->wParam == VK_RETURN || pMsg->wParam == VK_ESCAPE) &&
+				!bCtrl && !bAlt && !bWin)
+			{
+				break;
+			}
+			return DLGC_WANTALLKEYS | DLGC_WANTCHARS;
+		}
+		case WM_KEYDOWN:
+		case WM_SYSKEYDOWN:
+		{
+			// The characters of the key are not typed in the box, and Alt with a letter doesn't press a button
+			MSG msg;
+			while (PeekMessage(&msg, hEdit, WM_CHAR, WM_DEADCHAR, PM_REMOVE) || PeekMessage(&msg, hEdit, WM_SYSCHAR, WM_SYSDEADCHAR, PM_REMOVE))
+			{
+			}
+
+			// A modifier alone: wait for the key
+			const UINT vk = (UINT)wParam;
+			if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN)
+			{
+				return 0;
+			}
+
+			HWND hPage = GetParent(hEdit);
+			const BOOL bModifier = bCtrl || bAlt || bShift || bWin;
+			if (!bModifier && (vk == VK_BACK || vk == VK_DELETE))
+			{
+				// Backspace or Delete alone: no shortcut
+				SetSelectedShortcut(hPage, *pState, HotkeyBinding());
+			}
+			else if (bModifier || (vk >= VK_F1 && vk <= VK_F24))
+			{
+				HotkeyBinding hotkey;
+				hotkey.vk = vk;
+				hotkey.modifiers = (bCtrl ? MOD_CONTROL : 0) | (bAlt ? MOD_ALT : 0) | (bShift ? MOD_SHIFT : 0) | (bWin ? MOD_WIN : 0);
+				SetSelectedShortcut(hPage, *pState, hotkey);
+			}
+			else
+			{
+				// Other keys need a modifier, so they can still be typed in the other programs
+				MessageBeep(MB_OK);
+			}
+			return 0;
+		}
+		case WM_CHAR:
+		case WM_SYSCHAR:
+		case WM_DEADCHAR:
+		case WM_SYSDEADCHAR:
+		case WM_KEYUP:
+		case WM_SYSKEYUP:
+		case WM_PASTE:
+		case WM_CUT:
+		case WM_CLEAR:
+		case WM_UNDO:
+		case WM_CONTEXTMENU:
+			return 0;
+		case WM_NCDESTROY:
+			RemoveWindowSubclass(hEdit, ShortcutBoxProc, uIdSubclass);
+			break;
+		}
+
+		return DefSubclassProc(hEdit, message, wParam, lParam);
+	}
+
+	void LoadControls(DialogState& state)
 	{
 		const AppSettings& settings = *state.pSettings;
 
@@ -252,6 +398,34 @@ namespace
 		}
 		ListView_SetItemState(hList, 0, LVIS_FOCUSED, LVIS_FOCUSED);
 		UpdateMenuItemButtons(hPage);
+
+		// Shortcuts: the action and its shortcut
+		hPage = state.hPages[PAGE_SHORTCUTS];
+		hList = GetDlgItem(hPage, IDC_SET_SHORTCUTS);
+		ListView_SetExtendedListViewStyle(hList, LVS_EX_FULLROWSELECT);
+
+		GetClientRect(hList, &rcList);
+		LVCOLUMN columns[2] = {};
+		columns[0].mask = columns[1].mask = LVCF_WIDTH | LVCF_TEXT;
+		columns[0].pszText = const_cast<LPTSTR>(_T("Action"));
+		columns[0].cx = (rcList.right - rcList.left) / 2;
+		columns[1].pszText = const_cast<LPTSTR>(_T("Shortcut"));
+		columns[1].cx = (rcList.right - rcList.left) - columns[0].cx;
+		ListView_InsertColumn(hList, 0, &columns[0]);
+		ListView_InsertColumn(hList, 1, &columns[1]);
+
+		for (int i = 0; i < HK_COUNT; i++)
+		{
+			LVITEM item = {};
+			item.mask = LVIF_TEXT;
+			item.iItem = i;
+			item.pszText = const_cast<LPTSTR>(kHotkeyActions[i]);
+			ListView_InsertItem(hList, &item);
+			UpdateShortcutRow(hPage, state, i);
+		}
+		ListView_SetItemState(hList, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+		ShowSelectedShortcut(hPage, state);
+		SetWindowSubclass(GetDlgItem(hPage, IDC_SET_SHORTCUT_KEY), ShortcutBoxProc, 0, (DWORD_PTR)&state);
 
 		// Mouse
 		hPage = state.hPages[PAGE_MOUSE];
@@ -298,6 +472,12 @@ namespace
 			{
 				settings.menuItemsMask |= MenuItemIdToFlag((UINT)item.lParam);
 			}
+		}
+
+		// Shortcuts
+		for (int i = 0; i < HK_COUNT; i++)
+		{
+			settings.hotkeys[i] = state.hotkeys[i];
 		}
 
 		// Mouse
@@ -374,6 +554,31 @@ namespace
 			CheckDlgButton(state.hPages[PAGE_GENERAL], IDC_SET_STARTUP, state.bStartupTask ? BST_CHECKED : BST_UNCHECKED);
 		}
 
+		// Shortcuts used by another program; the ones of MenuTools are suspended while this window is open
+		std::wstring inUse;
+		for (int i = 0; i < HK_COUNT; i++)
+		{
+			const HotkeyBinding& hotkey = state.hotkeys[i];
+			if (!hotkey.IsBound())
+			{
+				continue;
+			}
+
+			if (RegisterHotKey(hDlg, 0xBFFF, hotkey.modifiers | MOD_NOREPEAT, hotkey.vk))
+			{
+				UnregisterHotKey(hDlg, 0xBFFF);
+			}
+			else
+			{
+				inUse += std::wstring(L"\n") + kHotkeyActions[i] + L": " + SettingsManager::FormatHotkey(hotkey);
+			}
+		}
+		if (!inUse.empty())
+		{
+			// TODO: L10n
+			MessageBoxW(hDlg, (L"These keyboard shortcuts are used by another program and will not work:\n" + inUse).c_str(), L"MenuTools", MB_OK | MB_ICONWARNING);
+		}
+
 		ReadControls(state, *state.pSettings);
 		SettingsManager::Save(*state.pSettings);
 		state.onApply(*state.pSettings);
@@ -412,6 +617,11 @@ namespace
 			{
 				UpdateMenuItemButtons(hPage);
 			}
+			else if (pHeader->idFrom == IDC_SET_SHORTCUTS && pHeader->code == LVN_ITEMCHANGED &&
+					 (((LPNMLISTVIEW)lParam)->uChanged & LVIF_STATE) && GetState(hPage))
+			{
+				ShowSelectedShortcut(hPage, *GetState(hPage));
+			}
 			break;
 		}
 		case WM_COMMAND:
@@ -425,6 +635,13 @@ namespace
 				return TRUE;
 			case IDC_SET_MENU_RESET:
 				ResetMenuItemOrder(hPage);
+				return TRUE;
+			case IDC_SET_SHORTCUT_CLEAR:
+				if (GetState(hPage))
+				{
+					SetSelectedShortcut(hPage, *GetState(hPage), HotkeyBinding());
+					SetFocus(GetDlgItem(hPage, IDC_SET_SHORTCUT_KEY));
+				}
 				return TRUE;
 			case IDC_SET_EXCL_ADD:
 				AddExclusion(hPage);
@@ -550,6 +767,15 @@ void SettingsDialog::Show(HINSTANCE hInstance, HWND hParent, AppSettings& settin
 	InitCommonControlsEx(&icc);
 
 	DialogState state = { hInstance, &settings, onApply, Startup::IsStartupTaskEnabled(), {} };
+	for (int i = 0; i < HK_COUNT; i++)
+	{
+		state.hotkeys[i] = settings.hotkeys[i];
+	}
 	DialogBoxParam(hInstance, MAKEINTRESOURCE(IDD_SETTINGS), hParent, DialogProc, (LPARAM)&state);
 	hCurrent = NULL;
+}
+
+BOOL SettingsDialog::IsOpen()
+{
+	return hCurrent != NULL;
 }

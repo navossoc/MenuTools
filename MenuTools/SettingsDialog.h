@@ -10,4 +10,5 @@ namespace SettingsDialog
 
 	// Shows the window (only one at a time); the settings and the startup task are saved by the window
 	void Show(HINSTANCE hInstance, HWND hParent, AppSettings& settings, ApplyCallback onApply);
+	BOOL IsOpen();
 }
