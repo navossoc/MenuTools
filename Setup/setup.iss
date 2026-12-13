@@ -7,7 +7,7 @@
 #define MyAppVersion                    "1.0.2"
 #define MyAppPublisher                  "Rafael Cossovan de França"
 #define MyAppURL                        "http://www.navossoc.com/menutools/"
-#define MyAppExeName                    "MenuTools.exe"
+#define MyAppExeName                    "MenuTools_x86.exe"
 #define MyAppWindowClass                "MENUTOOLS"
 
 [Setup]
@@ -59,12 +59,17 @@ Name: "startupicon"; Description: "{cm:AutoStartProgram,{#MyAppName}}"; GroupDes
 [InstallDelete]
 ; Launcher used by the scheduled task in previous versions
 Type: files; Name: "{app}\helper.exe"
+; Binaries without the architecture suffix used by previous versions
+Type: files; Name: "{app}\MenuTools.exe"
+Type: files; Name: "{app}\MenuTools64.exe"
+Type: files; Name: "{app}\MenuToolsHook.dll"
+Type: files; Name: "{app}\MenuToolsHook64.dll"
 
 [Files]
-Source: "Release\MenuTools.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete;
-Source: "Release\MenuTools64.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: Is64BitInstallMode
-Source: "Release\MenuToolsHook.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete
-Source: "Release\MenuToolsHook64.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: Is64BitInstallMode
+Source: "Release\MenuTools_x86.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete;
+Source: "Release\MenuTools_x64.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: Is64BitInstallMode
+Source: "Release\MenuToolsHook_x86.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete
+Source: "Release\MenuToolsHook_x64.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: Is64BitInstallMode
 Source: "Setup\icon\*"; DestDir: "{app}\icon"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Setup\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
