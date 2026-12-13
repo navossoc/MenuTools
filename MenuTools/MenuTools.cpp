@@ -12,7 +12,7 @@
 
 // Global Variables:
 HINSTANCE hInst;					 // current instance
-HWND hWnd;							 // current window handle
+HWND g_hWnd;						 // current window handle
 TCHAR szTitle[MAX_LOADSTRING];		 // The title bar text
 TCHAR szWindowClass[MAX_LOADSTRING]; // the main window class name
 UINT uTrayId;
@@ -66,13 +66,13 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 
 #ifndef _WIN64
 	// Create tray icon
-	TrayIcon tray(hWnd);
+	TrayIcon tray(g_hWnd);
 	tray.SetCallBackMessage(MT_TRAY_MESSAGE);
 	uTrayId = tray.Show();
 	if (!uTrayId)
 	{
 		// TODO: L10n
-		MessageBox(hWnd, _T("Failed to create tray icon!"), szTitle, MB_OK);
+		MessageBox(g_hWnd, _T("Failed to create tray icon!"), szTitle, MB_OK);
 		return FALSE;
 	}
 
@@ -88,7 +88,7 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 	if (!hooks.Install())
 	{
 		// TODO: L10n
-		MessageBox(hWnd, _T("Failed to install hooks!"), szTitle, MB_OK);
+		MessageBox(g_hWnd, _T("Failed to install hooks!"), szTitle, MB_OK);
 		return FALSE;
 	}
 
@@ -143,15 +143,15 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 {
 	hInst = hInstance; // Store instance handle in our global variable
 
-	hWnd = CreateWindow(szWindowClass, szTitle, WS_OVERLAPPEDWINDOW,
+	g_hWnd = CreateWindow(szWindowClass, szTitle, WS_OVERLAPPEDWINDOW,
 		CW_USEDEFAULT, 0, 0, 0, NULL, NULL, NULL, NULL);
 
-	if (!hWnd)
+	if (!g_hWnd)
 	{
 		return FALSE;
 	}
 
-	ShowWindow(hWnd, nCmdShow);
+	ShowWindow(g_hWnd, nCmdShow);
 
 	return TRUE;
 }
