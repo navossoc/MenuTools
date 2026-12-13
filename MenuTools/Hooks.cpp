@@ -3,7 +3,8 @@
 
 Hooks::Hooks()
 {
-	//
+	hhkCallWndProc = NULL;
+	hhkGetMessage = NULL;
 }
 
 Hooks::~Hooks()
@@ -62,6 +63,13 @@ BOOL Hooks::Install()
 
 BOOL Hooks::Uninstall()
 {
+	// Nothing to undo if the hooks were not installed (Install failed or was not called): the broadcasts
+	// below would remove the menus installed by the other MenuTools processes
+	if (!hhkCallWndProc && !hhkGetMessage)
+	{
+		return TRUE;
+	}
+
 	// Send a especial message to remove menus, with a timeout so a hung window can't block the exit
 	DWORD_PTR dwResult = 0;
 	SendMessageTimeout(HWND_BROADCAST, MT_HOOK_MSG_QUIT, 0, 0, SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 200, &dwResult);
@@ -69,16 +77,18 @@ BOOL Hooks::Uninstall()
 	BOOL bRetn = TRUE;
 
 	// Unset the CallWndProc hook
-	if (!UnhookWindowsHookEx(hhkCallWndProc))
+	if (hhkCallWndProc && !UnhookWindowsHookEx(hhkCallWndProc))
 	{
 		bRetn = FALSE;
 	}
+	hhkCallWndProc = NULL;
 
 	// Unset the GetMessage
-	if (!UnhookWindowsHookEx(hhkGetMessage))
+	if (hhkGetMessage && !UnhookWindowsHookEx(hhkGetMessage))
 	{
 		bRetn = FALSE;
 	}
+	hhkGetMessage = NULL;
 
 	// The hook DLL is only unloaded from a process when one of its threads processes a message:
 	// wake the idle GUI threads, so Windows unloads it right away
