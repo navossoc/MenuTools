@@ -42,6 +42,16 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 	UNREFERENCED_PARAMETER(lpCmdLine);
 	UNREFERENCED_PARAMETER(nCmdShow);
 
+	// Load the DLLs only from System32 by default, so a DLL put next to the executable (in portable mode,
+	// for example) can't be loaded in place of a system one; Windows 7 needs the KB2533623 update for this
+	typedef BOOL(WINAPI * LPFN_SETDEFAULTDLLDIRECTORIES)(DWORD);
+	LPFN_SETDEFAULTDLLDIRECTORIES fnSetDefaultDllDirectories =
+		(LPFN_SETDEFAULTDLLDIRECTORIES)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetDefaultDllDirectories");
+	if (fnSetDefaultDllDirectories)
+	{
+		fnSetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
+	}
+
 	Startup startup;
 	// Command line arguments
 	if (!startup.ParseFlags(GetCommandLineW()))

@@ -208,6 +208,9 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup>
+    <Link>
+      <AdditionalOptions>/DEPENDENTLOADFLAG:0x800 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
     <Manifest>
       <AdditionalManifestFiles>MenuTools.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
     </Manifest>

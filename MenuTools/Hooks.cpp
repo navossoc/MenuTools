@@ -24,7 +24,13 @@ BOOL Hooks::Install()
 	}
 	wcscat_s(szDllPath, MT_DLL_CURRENT);
 
-	HMODULE hModDLL = LoadLibraryW(szDllPath);
+	// Its dependencies only from System32; without the KB2533623 update, Windows 7 rejects the flag,
+	// so it is loaded the usual way
+	HMODULE hModDLL = LoadLibraryExW(szDllPath, NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	if (!hModDLL && GetLastError() == ERROR_INVALID_PARAMETER)
+	{
+		hModDLL = LoadLibraryW(szDllPath);
+	}
 	if (!hModDLL)
 	{
 		return FALSE;

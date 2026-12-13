@@ -228,6 +228,11 @@
       <ModuleDefinitionFile>MenuToolsHook.def</ModuleDefinitionFile>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup>
+    <Link>
+      <AdditionalOptions>/DEPENDENTLOADFLAG:0x800 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\MenuCommon\Defines.h" />
     <ClInclude Include="..\MenuCommon\Logger.h" />
