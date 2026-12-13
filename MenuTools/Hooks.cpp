@@ -13,8 +13,17 @@ Hooks::~Hooks()
 
 BOOL Hooks::Install()
 {
-	// Load hook DLL
-	HMODULE hModDLL = LoadLibrary(BUILD(MT_DLL_NAME));
+	// Load hook DLL from the executable directory
+	WCHAR szDllPath[MAX_PATH] = {};
+	GetModuleFileNameW(NULL, szDllPath, MAX_PATH);
+	WCHAR* pSlash = wcsrchr(szDllPath, L'\\');
+	if (pSlash)
+	{
+		*(pSlash + 1) = L'\0';
+	}
+	wcscat_s(szDllPath, BUILD(MT_DLL_NAME));
+
+	HMODULE hModDLL = LoadLibraryW(szDllPath);
 	if (!hModDLL)
 	{
 		return FALSE;

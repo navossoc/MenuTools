@@ -114,8 +114,18 @@ BOOL Startup::CreateJobChild()
 		return FALSE;
 	}
 
+	// Full path of the x64 executable, since the working directory is not defined when started by a scheduled task
+	WCHAR szExePath[MAX_PATH] = {};
+	GetModuleFileNameW(NULL, szExePath, MAX_PATH);
+	WCHAR* pSlash = wcsrchr(szExePath, L'\\');
+	if (pSlash)
+	{
+		*(pSlash + 1) = L'\0';
+	}
+	wcscat_s(szExePath, MT_EXE_NAME64);
+
 	// Creates a new process is created in a suspended state
-	if (!CreateProcess(MT_EXE_NAME64, NULL, NULL, NULL, FALSE,
+	if (!CreateProcessW(szExePath, NULL, NULL, NULL, FALSE,
 			CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB,
 			NULL, NULL, &si, &pi))
 	{

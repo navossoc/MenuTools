@@ -9,7 +9,6 @@
 #define MyAppURL                        "http://www.navossoc.com/menutools/"
 #define MyAppExeName                    "MenuTools.exe"
 #define MyAppWindowClass                "MENUTOOLS"
-#define MyHelperExeName                 "helper.exe"
 
 [Setup]
 ; NOTE: The value of AppId uniquely identifies this application.
@@ -57,8 +56,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 Name: "startupicon"; Description: "{cm:AutoStartProgram,{#MyAppName}}"; GroupDescription: "{cm:AutoStartProgramGroupDescription}"
 
+[InstallDelete]
+; Launcher used by the scheduled task in previous versions
+Type: files; Name: "{app}\helper.exe"
+
 [Files]
-Source: "Release\{#MyHelperExeName}"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete;
 Source: "Release\MenuTools.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete;
 Source: "Release\MenuTools64.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: Is64BitInstallMode
 Source: "Release\MenuToolsHook.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete
@@ -76,7 +78,7 @@ Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall runascurrentuser skipifsilent
 Filename: "schtasks"; \
-    Parameters: "/Create /SC ONLOGON /TN ""{#MyAppName}"" /TR ""'{app}\{#MyHelperExeName}'"" /RL HIGHEST /F"; \
+    Parameters: "/Create /SC ONLOGON /TN ""{#MyAppName}"" /TR ""'{app}\{#MyAppExeName}'"" /RL HIGHEST /F"; \
     Flags: runhidden; Tasks: startupicon
 
 [UninstallRun]
