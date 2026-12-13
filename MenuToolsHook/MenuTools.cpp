@@ -3,9 +3,30 @@
 
 #include "MenuCommon/TrayIcon.h"
 
-// Window information
-LONG wndOldWidth = -1;
-LONG wndOldHeight = -1;
+// Original height of each rolled-up window of this process; the hook runs in the thread
+// of each window, so the map is shared by the GUI threads of the process
+static std::map<HWND, LONG> mRolledUp;
+static SRWLOCK lockRolledUp = SRWLOCK_INIT;
+
+// Exclusive lock for the scope
+class SRWLockGuard
+{
+public:
+	explicit SRWLockGuard(PSRWLOCK pLock) : pLock(pLock)
+	{
+		AcquireSRWLockExclusive(pLock);
+	}
+	~SRWLockGuard()
+	{
+		ReleaseSRWLockExclusive(pLock);
+	}
+
+	SRWLockGuard(const SRWLockGuard&) = delete;
+	SRWLockGuard& operator=(const SRWLockGuard&) = delete;
+
+private:
+	PSRWLOCK pLock;
+};
 
 BOOL MenuTools::Install(HWND hWnd)
 {
@@ -191,6 +212,76 @@ VOID MenuTools::Status(HWND hWnd)
 	}
 
 	return;
+}
+
+BOOL MenuTools::ToggleRollUp(HWND hWnd)
+{
+	RECT rect = { 0 };
+	if (!GetWindowRect(hWnd, &rect))
+	{
+		return FALSE;
+	}
+
+	LONG width = rect.right - rect.left;
+	LONG height = rect.bottom - rect.top;
+
+	// The minimum tracking height of a window
+	LONG minTrack = GetSystemMetrics(SM_CYMINTRACK);
+
+	{
+		// The lock is released before resizing: SetWindowPos sends messages that go through the hook again
+		SRWLockGuard guard(&lockRolledUp);
+
+		std::map<HWND, LONG>::iterator it = mRolledUp.find(hWnd);
+		if (it == mRolledUp.end())
+		{
+			// Roll-up
+			if (height <= minTrack)
+			{
+				return FALSE;
+			}
+
+			// Save the original height of this window
+			mRolledUp[hWnd] = height;
+			height = minTrack;
+		}
+		else
+		{
+			// Unroll, keeping the current width
+			height = it->second;
+			mRolledUp.erase(it);
+		}
+	}
+
+	// Resize window
+	return SetWindowPos(hWnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOSENDCHANGING);
+}
+
+VOID MenuTools::UnrollAll()
+{
+	// Take the windows out of the map, then resize them outside the lock
+	std::map<HWND, LONG> rolledUp;
+	{
+		SRWLockGuard guard(&lockRolledUp);
+		rolledUp.swap(mRolledUp);
+	}
+
+	// Windows of other threads are resized asynchronously, so a hung window can't block the exit
+	for (std::map<HWND, LONG>::iterator it = rolledUp.begin(); it != rolledUp.end(); it++)
+	{
+		RECT rect = { 0 };
+		if (IsWindow(it->first) && GetWindowRect(it->first, &rect))
+		{
+			SetWindowPos(it->first, NULL, 0, 0, rect.right - rect.left, it->second, SWP_NOMOVE | SWP_NOZORDER | SWP_NOSENDCHANGING | SWP_ASYNCWINDOWPOS);
+		}
+	}
+}
+
+VOID MenuTools::OnWindowDestroy(HWND hWnd)
+{
+	// Forget the window, its handle may be reused by another one
+	SRWLockGuard guard(&lockRolledUp);
+	mRolledUp.erase(hWnd);
 }
 
 BOOL MenuTools::TrayProc(HWND hWnd, WPARAM wParam, LPARAM lParam)

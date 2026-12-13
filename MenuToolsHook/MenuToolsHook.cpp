@@ -48,49 +48,23 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		// Title bar
 		if (wParam == HTCAPTION)
 		{
-			// Original window position
-			RECT rect = { 0 };
-			if (GetWindowRect(hWnd, &rect))
-			{
-				long width = rect.right - rect.left;
-				long height = rect.bottom - rect.top;
-
-				// The minimum tracking height of a window
-				int minTrack = GetSystemMetrics(SM_CYMINTRACK);
-
-				// Roll-up
-				if (height != minTrack)
-				{
-					// Save old values
-					wndOldWidth = width;
-					wndOldHeight = height;
-					height = minTrack;
-				}
-				// Unroll
-				else
-				{
-					height = wndOldHeight;
-				}
-
-				// Resize window
-				SetWindowPos(hWnd, NULL, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOSENDCHANGING);
-			}
-			else
-			{
-				// On error, try to unroll with old values
-				if (wndOldWidth != -1 && wndOldHeight != -1)
-				{
-					SetWindowPos(hWnd, NULL, 0, 0, wndOldWidth, wndOldHeight, SWP_NOMOVE | SWP_NOZORDER | SWP_NOSENDCHANGING);
-				}
-			}
+			MenuTools::ToggleRollUp(hWnd);
 		}
 		return TRUE;
+	}
+	case WM_DESTROY:
+	{
+		MenuTools::OnWindowDestroy(hWnd);
+		break;
 	}
 	default:
 	{
 		// Quit message
 		if (message == MT_HOOK_MSG_QUIT)
 		{
+			// Unroll windows
+			MenuTools::UnrollAll();
+
 			// Restore previous windows
 			for (Tray_It it = mTrays.begin(); it != mTrays.end(); it++)
 			{
