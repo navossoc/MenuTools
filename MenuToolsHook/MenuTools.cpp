@@ -374,7 +374,8 @@ BOOL InsertSubMenu(HMENU hMenu, HMENU hSubMenu, UINT uPosition, UINT uFlags, UIN
 		mmi.fMask = MIIM_ID;
 		mmi.wID = uIDNewItem;
 
-		return SetMenuItemInfo(hMenu, (UINT)hSubMenu, FALSE, &mmi);
+		// The ID of a submenu item is its HMENU; USER handles only use the low 32 bits, even on x64
+		return SetMenuItemInfo(hMenu, HandleToULong(hSubMenu), FALSE, &mmi);
 	}
 
 	return FALSE;
