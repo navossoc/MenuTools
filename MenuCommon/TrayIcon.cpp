@@ -33,8 +33,15 @@ UINT TrayIcon::Show()
 {
 	if (Shell_NotifyIcon(NIM_ADD, &nid))
 	{
-		return uId;
+		return nid.uID;
 	}
+
+	// NIM_ADD may time out while Explorer is busy, even though the icon was added
+	if (Shell_NotifyIcon(NIM_MODIFY, &nid))
+	{
+		return nid.uID;
+	}
+
 	return NULL;
 }
 

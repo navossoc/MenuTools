@@ -8,7 +8,12 @@
 
 #include "MenuCommon/TrayIcon.h"
 
-#define MAX_LOADSTRING 100
+#define MAX_LOADSTRING		100
+
+// Tray icon retries, while the taskbar is not ready (at logon, for example)
+#define IDT_TRAY_RETRY		1
+#define TRAY_RETRY_INTERVAL 1000 // ms
+#define TRAY_RETRY_COUNT	60
 
 // Global Variables:
 HINSTANCE hInst;					 // current instance
@@ -16,10 +21,14 @@ HWND g_hWnd;						 // current window handle
 TCHAR szTitle[MAX_LOADSTRING];		 // The title bar text
 TCHAR szWindowClass[MAX_LOADSTRING]; // the main window class name
 UINT uTrayId;
+TrayIcon* g_pTray = NULL; // tray icon of the primary process, if not hidden
+UINT g_uTaskbarCreated = 0;
+UINT g_uTrayRetries = 0;
 
 // Forward declarations of functions included in this code module:
 ATOM MyRegisterClass(HINSTANCE hInstance);
 BOOL InitInstance(HINSTANCE, int);
+void ShowTrayIcon();
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 INT_PTR CALLBACK About(HWND, UINT, WPARAM, LPARAM);
 
@@ -56,24 +65,19 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		return FALSE;
 	}
 
-	// Create tray icon (primary process only)
+	// Create tray icon (primary process only), unless it is hidden
 	TrayIcon tray(g_hWnd);
-	if (startup.bPrimary)
+	if (startup.bPrimary && !(startup.flags & Startup::HIDE_TRAY))
 	{
 		tray.SetCallBackMessage(MT_TRAY_MESSAGE);
-		uTrayId = tray.Show();
-		if (!uTrayId)
-		{
-			// TODO: L10n
-			MessageBox(g_hWnd, _T("Failed to create tray icon!"), szTitle, MB_OK);
-			return FALSE;
-		}
+		g_pTray = &tray;
 
-		// Hide it...
-		if (startup.flags & Startup::HIDE_TRAY)
-		{
-			tray.Hide();
-		}
+		// Explorer broadcasts TaskbarCreated when the taskbar is created again (it restarted or started late);
+		// the message comes from a process with lower integrity, so allow it through UIPI when elevated
+		g_uTaskbarCreated = RegisterWindowMessage(_T("TaskbarCreated"));
+		ChangeWindowMessageFilterEx(g_hWnd, g_uTaskbarCreated, MSGFLT_ALLOW, NULL);
+
+		ShowTrayIcon();
 	}
 
 	// Install wide hooks
@@ -150,6 +154,29 @@ BOOL InitInstance(HINSTANCE hInstance, int nCmdShow)
 }
 
 //
+//  FUNCTION: ShowTrayIcon()
+//
+//  PURPOSE: Adds the tray icon; if the taskbar is not ready, retries for a while.
+//
+//  COMMENTS:
+//
+//        If the taskbar is created later, TaskbarCreated adds the icon too.
+//
+void ShowTrayIcon()
+{
+	uTrayId = g_pTray->Show();
+	if (uTrayId)
+	{
+		KillTimer(g_hWnd, IDT_TRAY_RETRY);
+		return;
+	}
+
+	LOGMESSAGE("Failed to create tray icon, retrying");
+	g_uTrayRetries = TRAY_RETRY_COUNT;
+	SetTimer(g_hWnd, IDT_TRAY_RETRY, TRAY_RETRY_INTERVAL, NULL);
+}
+
+//
 //  FUNCTION: WndProc(HWND, UINT, WPARAM, LPARAM)
 //
 //  PURPOSE:  Processes messages for the main window.
@@ -162,8 +189,26 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	int wmId, wmEvent;
 
+	// The taskbar was created again, the tray icon must be added again
+	if (g_pTray && g_uTaskbarCreated && message == g_uTaskbarCreated)
+	{
+		ShowTrayIcon();
+		return 0;
+	}
+
 	switch (message)
 	{
+	case WM_TIMER:
+		if (wParam == IDT_TRAY_RETRY)
+		{
+			uTrayId = g_pTray->Show();
+			if (uTrayId || --g_uTrayRetries == 0)
+			{
+				KillTimer(hWnd, IDT_TRAY_RETRY);
+			}
+			return 0;
+		}
+		return DefWindowProc(hWnd, message, wParam, lParam);
 		// Notify icon message
 	case MT_TRAY_MESSAGE:
 	{
