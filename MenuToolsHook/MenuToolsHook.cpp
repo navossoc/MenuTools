@@ -55,10 +55,10 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 				MenuTools::ToggleRollUp(hWnd);
 				break;
 			case MT_MIDDLE_MINIMIZE_TO_TRAY:
-				MenuTools::WndProc(hWnd, MT_MENU_MINIMIZE_TO_TRAY, 0);
+				MenuTools::Command(hWnd, MT_MENU_MINIMIZE_TO_TRAY);
 				break;
 			case MT_MIDDLE_ALWAYS_ON_TOP:
-				MenuTools::WndProc(hWnd, MT_MENU_ALWAYS_ON_TOP, 0);
+				MenuTools::Command(hWnd, MT_MENU_ALWAYS_ON_TOP);
 				break;
 			}
 		}

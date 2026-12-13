@@ -62,6 +62,196 @@ static std::unique_ptr<TrayIcon> TakeFromTray(HWND hWnd)
 	return icon;
 }
 
+// The menu items of MenuTools are tagged with this value (plus their role) in dwItemData, so they are
+// found by the tag and not by the command ID, which the window may also use (issues #7, #8)
+#define MT_MENU_ITEM_DATA 0x4D540000 // 'MT'
+
+enum MenuItemRole
+{
+	ROLE_PRIORITY = 1,
+	ROLE_TRANSPARENCY,
+	ROLE_ALWAYS_ON_TOP,
+	ROLE_MINIMIZE_TO_TRAY,
+	ROLE_ROLL_UP,
+	ROLE_SEPARATOR
+};
+
+// Every command ID used in the menu, before the offset of the window is added
+static const UINT kCommandIds[] = {
+	MT_MENU_PRIORITY,
+	MT_MENU_PRIORITY_REALTIME,
+	MT_MENU_PRIORITY_HIGH,
+	MT_MENU_PRIORITY_ABOVE_NORMAL,
+	MT_MENU_PRIORITY_NORMAL,
+	MT_MENU_PRIORITY_BELOW_NORMAL,
+	MT_MENU_PRIORITY_LOW,
+	MT_MENU_TRANSPARENCY,
+	MT_MENU_TRANSPARENCY_0,
+	MT_MENU_TRANSPARENCY_10,
+	MT_MENU_TRANSPARENCY_20,
+	MT_MENU_TRANSPARENCY_30,
+	MT_MENU_TRANSPARENCY_40,
+	MT_MENU_TRANSPARENCY_50,
+	MT_MENU_ALWAYS_ON_TOP,
+	MT_MENU_MINIMIZE_TO_TRAY,
+	MT_MENU_ROLL_UP,
+	MT_MENU_SEPARATOR
+};
+
+// Offset added to the command IDs of each window, so they don't collide with the IDs already in its
+// system menu; also shared by the GUI threads of the process
+static std::map<HWND, UINT> mCommandOffsets;
+static SRWLOCK lockCommandOffsets = SRWLOCK_INIT;
+
+static BOOL GetCommandOffset(HWND hWnd, UINT* pOffset)
+{
+	SRWLockGuard guard(&lockCommandOffsets);
+	std::map<HWND, UINT>::const_iterator it = mCommandOffsets.find(hWnd);
+	if (it == mCommandOffsets.end())
+	{
+		return FALSE;
+	}
+	*pOffset = it->second;
+	return TRUE;
+}
+
+static VOID SetCommandOffset(HWND hWnd, UINT offset)
+{
+	SRWLockGuard guard(&lockCommandOffsets);
+	mCommandOffsets[hWnd] = offset;
+}
+
+static VOID ForgetCommandOffset(HWND hWnd)
+{
+	SRWLockGuard guard(&lockCommandOffsets);
+	mCommandOffsets.erase(hWnd);
+}
+
+// Finds the position of the MenuTools item with the role
+static BOOL FindOwnedItem(HMENU hMenu, UINT role, UINT* pPos)
+{
+	const int count = GetMenuItemCount(hMenu);
+	for (int pos = 0; pos < count; pos++)
+	{
+		MENUITEMINFO mii = { sizeof(MENUITEMINFO) };
+		mii.fMask = MIIM_DATA;
+		if (GetMenuItemInfo(hMenu, pos, TRUE, &mii) && mii.dwItemData == MT_MENU_ITEM_DATA + role)
+		{
+			if (pPos)
+			{
+				*pPos = pos;
+			}
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static BOOL HasOwnedItems(HMENU hMenu)
+{
+	for (UINT role = ROLE_PRIORITY; role <= ROLE_SEPARATOR; role++)
+	{
+		if (FindOwnedItem(hMenu, role, NULL))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+// Checks if the command ID is used by an item of the menu or of its submenus
+static BOOL IsCommandIdUsed(HMENU hMenu, UINT id)
+{
+	const int count = GetMenuItemCount(hMenu);
+	for (int pos = 0; pos < count; pos++)
+	{
+		MENUITEMINFO mii = { sizeof(MENUITEMINFO) };
+		mii.fMask = MIIM_ID | MIIM_SUBMENU;
+		if (GetMenuItemInfo(hMenu, pos, TRUE, &mii) &&
+			(mii.wID == id || (mii.hSubMenu && IsCommandIdUsed(mii.hSubMenu, id))))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+// Finds an offset where none of the command IDs is used in the menu
+static BOOL FindFreeCommandOffset(HMENU hMenu, UINT* pOffset)
+{
+	UINT maxId = 0;
+	for (UINT id : kCommandIds)
+	{
+		maxId = max(maxId, id);
+	}
+
+	// The low 4 bits of WM_SYSCOMMAND are used by the system, so the offset goes in steps of 0x10,
+	// and the IDs must stay below the system commands (SC_SIZE is the lowest one)
+	for (UINT offset = 0; maxId + offset < SC_SIZE; offset += 0x10)
+	{
+		BOOL bFree = TRUE;
+		for (UINT id : kCommandIds)
+		{
+			if (IsCommandIdUsed(hMenu, id + offset))
+			{
+				bFree = FALSE;
+				break;
+			}
+		}
+
+		if (bFree)
+		{
+			*pOffset = offset;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+// Inserts a MenuTools item before Close, or at the end if the menu has no Close item
+static BOOL InsertOwnedItem(HMENU hMenu, UINT role, UINT id, LPCTSTR text, HMENU hSubMenu)
+{
+	UINT pos = GetMenuItemCount(hMenu);
+	const int count = GetMenuItemCount(hMenu);
+	for (int i = 0; i < count; i++)
+	{
+		if (GetMenuItemID(hMenu, i) == SC_CLOSE)
+		{
+			pos = i;
+			break;
+		}
+	}
+
+	MENUITEMINFO mii = { sizeof(MENUITEMINFO) };
+	mii.fMask = MIIM_DATA | MIIM_ID | MIIM_FTYPE;
+	mii.dwItemData = MT_MENU_ITEM_DATA + role;
+	mii.wID = id;
+	mii.fType = (role == ROLE_SEPARATOR) ? MFT_SEPARATOR : MFT_STRING;
+	if (text)
+	{
+		mii.fMask |= MIIM_STRING;
+		mii.dwTypeData = const_cast<LPTSTR>(text);
+	}
+	if (hSubMenu)
+	{
+		mii.fMask |= MIIM_SUBMENU;
+		mii.hSubMenu = hSubMenu;
+	}
+
+	return InsertMenuItem(hMenu, pos, TRUE, &mii);
+}
+
+// Deletes the MenuTools item with the role (and its submenu)
+static BOOL DeleteOwnedItem(HMENU hMenu, UINT role)
+{
+	UINT pos = 0;
+	if (!FindOwnedItem(hMenu, role, &pos))
+	{
+		return FALSE;
+	}
+	return DeleteMenu(hMenu, pos, MF_BYPOSITION);
+}
+
 BOOL MenuTools::Install(HWND hWnd)
 {
 	// Visible window
@@ -71,49 +261,77 @@ BOOL MenuTools::Install(HWND hWnd)
 	}
 
 	HMENU hMenuSystem = GetSystemMenu(hWnd, FALSE);
-
-	if (!IsMenuItem(hMenuSystem, MT_MENU_PRIORITY))
+	if (!hMenuSystem)
 	{
-		HMENU hMenuPriority = CreateMenu();
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_REALTIME, _T("&Realtime"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_HIGH, _T("&High"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_ABOVE_NORMAL, _T("&Above normal"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_NORMAL, _T("&Normal"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_BELOW_NORMAL, _T("&Below normal"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_LOW, _T("&Low"));
-		InsertSubMenu(hMenuSystem, hMenuPriority, SC_CLOSE, MF_BYCOMMAND | MF_POPUP, MT_MENU_PRIORITY, _T("&Priority"));
+		return FALSE;
 	}
 
-	if (!IsMenuItem(hMenuSystem, MT_MENU_TRANSPARENCY))
+	// Keep the offset of the window while its items are in the menu, otherwise choose a free one
+	UINT offset = 0;
+	const BOOL bInstalled = HasOwnedItems(hMenuSystem);
+	if (!bInstalled || !GetCommandOffset(hWnd, &offset))
 	{
-		HMENU hMenuTransparency = CreateMenu();
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_0, _T("&0% (Opaque)"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_10, _T("&10%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_20, _T("&20%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_30, _T("&30%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_40, _T("&40%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_50, _T("&50%"));
-		InsertSubMenu(hMenuSystem, hMenuTransparency, SC_CLOSE, MF_BYCOMMAND | MF_POPUP, MT_MENU_TRANSPARENCY, _T("&Transparency"));
+		// Items left without a known offset (by a previous instance of the DLL) are created again
+		if (bInstalled)
+		{
+			Uninstall(hWnd);
+		}
+
+		if (!FindFreeCommandOffset(hMenuSystem, &offset))
+		{
+			return FALSE;
+		}
+		SetCommandOffset(hWnd, offset);
 	}
 
-	if (!IsMenuItem(hMenuSystem, MT_MENU_ALWAYS_ON_TOP))
+	if (!FindOwnedItem(hMenuSystem, ROLE_PRIORITY, NULL))
 	{
-		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_STRING, MT_MENU_ALWAYS_ON_TOP, _T("&Always on Top"));
+		HMENU hMenuPriority = CreatePopupMenu();
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_REALTIME + offset, _T("&Realtime"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_HIGH + offset, _T("&High"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_ABOVE_NORMAL + offset, _T("&Above normal"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_NORMAL + offset, _T("&Normal"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_BELOW_NORMAL + offset, _T("&Below normal"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_LOW + offset, _T("&Low"));
+		if (!InsertOwnedItem(hMenuSystem, ROLE_PRIORITY, MT_MENU_PRIORITY + offset, _T("&Priority"), hMenuPriority))
+		{
+			DestroyMenu(hMenuPriority);
+		}
 	}
 
-	if (!IsMenuItem(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY))
+	if (!FindOwnedItem(hMenuSystem, ROLE_TRANSPARENCY, NULL))
 	{
-		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_STRING, MT_MENU_MINIMIZE_TO_TRAY, _T("Minimi&ze to Tray"));
+		HMENU hMenuTransparency = CreatePopupMenu();
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_0 + offset, _T("&0% (Opaque)"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_10 + offset, _T("&10%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_20 + offset, _T("&20%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_30 + offset, _T("&30%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_40 + offset, _T("&40%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_50 + offset, _T("&50%"));
+		if (!InsertOwnedItem(hMenuSystem, ROLE_TRANSPARENCY, MT_MENU_TRANSPARENCY + offset, _T("&Transparency"), hMenuTransparency))
+		{
+			DestroyMenu(hMenuTransparency);
+		}
 	}
 
-	if (!IsMenuItem(hMenuSystem, MT_MENU_ROLL_UP))
+	if (!FindOwnedItem(hMenuSystem, ROLE_ALWAYS_ON_TOP, NULL))
 	{
-		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_STRING, MT_MENU_ROLL_UP, _T("Roll-&up"));
+		InsertOwnedItem(hMenuSystem, ROLE_ALWAYS_ON_TOP, MT_MENU_ALWAYS_ON_TOP + offset, _T("&Always on Top"), NULL);
 	}
 
-	if (!IsMenuItem(hMenuSystem, MT_MENU_SEPARATOR))
+	if (!FindOwnedItem(hMenuSystem, ROLE_MINIMIZE_TO_TRAY, NULL))
 	{
-		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_SEPARATOR, MT_MENU_SEPARATOR, NULL);
+		InsertOwnedItem(hMenuSystem, ROLE_MINIMIZE_TO_TRAY, MT_MENU_MINIMIZE_TO_TRAY + offset, _T("Minimi&ze to Tray"), NULL);
+	}
+
+	if (!FindOwnedItem(hMenuSystem, ROLE_ROLL_UP, NULL))
+	{
+		InsertOwnedItem(hMenuSystem, ROLE_ROLL_UP, MT_MENU_ROLL_UP + offset, _T("Roll-&up"), NULL);
+	}
+
+	if (!FindOwnedItem(hMenuSystem, ROLE_SEPARATOR, NULL))
+	{
+		InsertOwnedItem(hMenuSystem, ROLE_SEPARATOR, MT_MENU_SEPARATOR + offset, NULL, NULL);
 	}
 
 	return TRUE;
@@ -121,81 +339,62 @@ BOOL MenuTools::Install(HWND hWnd)
 
 BOOL MenuTools::Uninstall(HWND hWnd)
 {
-	BOOL bSuccess = TRUE;
+	ForgetCommandOffset(hWnd);
 
 	HMENU hMenuSystem = GetSystemMenu(hWnd, FALSE);
-
-	// Delete Menu Tools
-	if (!DeleteMenu(hMenuSystem, MT_MENU_PRIORITY, MF_BYCOMMAND))
+	if (!hMenuSystem)
 	{
-		bSuccess = FALSE;
-	}
-	if (!DeleteMenu(hMenuSystem, MT_MENU_TRANSPARENCY, MF_BYCOMMAND))
-	{
-		bSuccess = FALSE;
-	}
-	if (!DeleteMenu(hMenuSystem, MT_MENU_ALWAYS_ON_TOP, MF_BYCOMMAND))
-	{
-		bSuccess = FALSE;
-	}
-	if (!DeleteMenu(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY, MF_BYCOMMAND))
-	{
-		bSuccess = FALSE;
-	}
-	if (!DeleteMenu(hMenuSystem, MT_MENU_ROLL_UP, MF_BYCOMMAND))
-	{
-		bSuccess = FALSE;
-	}
-	if (!DeleteMenu(hMenuSystem, MT_MENU_SEPARATOR, MF_BYCOMMAND))
-	{
-		bSuccess = FALSE;
+		return FALSE;
 	}
 
-	return bSuccess;
+	// Delete only the items tagged as MenuTools items
+	BOOL bRemoved = FALSE;
+	for (UINT role = ROLE_PRIORITY; role <= ROLE_SEPARATOR; role++)
+	{
+		if (DeleteOwnedItem(hMenuSystem, role))
+		{
+			bRemoved = TRUE;
+		}
+	}
+
+	return bRemoved;
 }
 
 VOID MenuTools::Status(HWND hWnd)
 {
+	UINT offset = 0;
+	if (!GetCommandOffset(hWnd, &offset))
+	{
+		return;
+	}
+
 	HMENU hMenuSystem = GetSystemMenu(hWnd, FALSE);
+	if (!hMenuSystem)
+	{
+		return;
+	}
 
 	// Priority
-	HANDLE hProcess = GetCurrentProcess();
-
-	DWORD dwPriority = GetPriorityClass(hProcess);
-	switch (dwPriority)
+	UINT uPriority = MT_MENU_PRIORITY_NORMAL;
+	switch (GetPriorityClass(GetCurrentProcess()))
 	{
 	case REALTIME_PRIORITY_CLASS:
-	{
-		CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME, MT_MENU_PRIORITY_LOW, MT_MENU_PRIORITY_REALTIME, MF_BYCOMMAND);
+		uPriority = MT_MENU_PRIORITY_REALTIME;
 		break;
-	}
 	case HIGH_PRIORITY_CLASS:
-	{
-		CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME, MT_MENU_PRIORITY_LOW, MT_MENU_PRIORITY_HIGH, MF_BYCOMMAND);
+		uPriority = MT_MENU_PRIORITY_HIGH;
 		break;
-	}
 	case ABOVE_NORMAL_PRIORITY_CLASS:
-	{
-		CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME, MT_MENU_PRIORITY_LOW, MT_MENU_PRIORITY_ABOVE_NORMAL, MF_BYCOMMAND);
+		uPriority = MT_MENU_PRIORITY_ABOVE_NORMAL;
 		break;
-	}
-	case NORMAL_PRIORITY_CLASS:
-	default:
-	{
-		CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME, MT_MENU_PRIORITY_LOW, MT_MENU_PRIORITY_NORMAL, MF_BYCOMMAND);
-		break;
-	}
 	case BELOW_NORMAL_PRIORITY_CLASS:
-	{
-		CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME, MT_MENU_PRIORITY_LOW, MT_MENU_PRIORITY_BELOW_NORMAL, MF_BYCOMMAND);
+		uPriority = MT_MENU_PRIORITY_BELOW_NORMAL;
 		break;
-	}
 	case IDLE_PRIORITY_CLASS:
-	{
-		CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME, MT_MENU_PRIORITY_LOW, MT_MENU_PRIORITY_LOW, MF_BYCOMMAND);
+		uPriority = MT_MENU_PRIORITY_LOW;
 		break;
 	}
-	}
+	CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME + offset, MT_MENU_PRIORITY_LOW + offset, uPriority + offset, MF_BYCOMMAND);
 
 	// Transparency
 	UINT uLevel = MT_MENU_TRANSPARENCY_0;
@@ -232,39 +431,17 @@ VOID MenuTools::Status(HWND hWnd)
 			}
 		}
 	}
-	CheckMenuRadioItem(hMenuSystem, MT_MENU_TRANSPARENCY_0, MT_MENU_TRANSPARENCY_100, uLevel, MF_BYCOMMAND);
+	CheckMenuRadioItem(hMenuSystem, MT_MENU_TRANSPARENCY_0 + offset, MT_MENU_TRANSPARENCY_50 + offset, uLevel + offset, MF_BYCOMMAND);
 
 	// Always on Top
-	if (GetWindowLongPtr(hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST)
-	{
-		CheckMenuItem(hMenuSystem, MT_MENU_ALWAYS_ON_TOP, MF_BYCOMMAND | MF_CHECKED);
-	}
-	else
-	{
-		CheckMenuItem(hMenuSystem, MT_MENU_ALWAYS_ON_TOP, MF_BYCOMMAND | MF_UNCHECKED);
-	}
+	CheckMenuItem(hMenuSystem, MT_MENU_ALWAYS_ON_TOP + offset,
+		MF_BYCOMMAND | ((GetWindowLongPtr(hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST) ? MF_CHECKED : MF_UNCHECKED));
 
 	// Minimize to Tray
-	if (IsInTray(hWnd))
-	{
-		CheckMenuItem(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY, MF_BYCOMMAND | MF_CHECKED);
-	}
-	else
-	{
-		CheckMenuItem(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY, MF_BYCOMMAND | MF_UNCHECKED);
-	}
+	CheckMenuItem(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY + offset, MF_BYCOMMAND | (IsInTray(hWnd) ? MF_CHECKED : MF_UNCHECKED));
 
 	// Roll-up
-	if (IsRolledUp(hWnd))
-	{
-		CheckMenuItem(hMenuSystem, MT_MENU_ROLL_UP, MF_BYCOMMAND | MF_CHECKED);
-	}
-	else
-	{
-		CheckMenuItem(hMenuSystem, MT_MENU_ROLL_UP, MF_BYCOMMAND | MF_UNCHECKED);
-	}
-
-	return;
+	CheckMenuItem(hMenuSystem, MT_MENU_ROLL_UP + offset, MF_BYCOMMAND | (IsRolledUp(hWnd) ? MF_CHECKED : MF_UNCHECKED));
 }
 
 BOOL MenuTools::IsRolledUp(HWND hWnd)
@@ -379,6 +556,8 @@ VOID MenuTools::OnWindowDestroy(HWND hWnd)
 
 	// Remove its tray icon, if it was minimized to the tray
 	TakeFromTray(hWnd);
+
+	ForgetCommandOffset(hWnd);
 }
 
 BOOL MenuTools::TrayProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
@@ -408,9 +587,25 @@ BOOL MenuTools::WndProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
 {
 	UNREFERENCED_PARAMETER(lParam);
 
-	int wmId = wParam & 0xFFF0;
+	// Only the commands of the MenuTools items of this window, which have its offset
+	UINT offset = 0;
+	if (!GetCommandOffset(hWnd, &offset))
+	{
+		return FALSE;
+	}
 
-	// Handle menu messages
+	const UINT wmId = (UINT)(wParam & 0xFFF0);
+	if (wmId < offset)
+	{
+		return FALSE;
+	}
+
+	return Command(hWnd, wmId - offset);
+}
+
+BOOL MenuTools::Command(HWND hWnd, UINT wmId)
+{
+	// Handle menu commands
 	switch (wmId)
 	{
 		// Priority
@@ -551,32 +746,4 @@ BOOL MenuTools::WndProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
 	}
 
 	return FALSE;
-}
-
-// Helpers
-BOOL InsertSubMenu(HMENU hMenu, HMENU hSubMenu, UINT uPosition, UINT uFlags, UINT uIDNewItem, LPCWSTR lpNewItem)
-{
-	if (InsertMenu(hMenu, uPosition, uFlags, (UINT_PTR)hSubMenu, lpNewItem))
-	{
-		MENUITEMINFO mmi;
-		ZeroMemory(&mmi, sizeof(MENUITEMINFO));
-		mmi.cbSize = sizeof(MENUITEMINFO);
-		mmi.fMask = MIIM_ID;
-		mmi.wID = uIDNewItem;
-
-		// The ID of a submenu item is its HMENU; USER handles only use the low 32 bits, even on x64
-		return SetMenuItemInfo(hMenu, HandleToULong(hSubMenu), FALSE, &mmi);
-	}
-
-	return FALSE;
-}
-
-BOOL IsMenuItem(HMENU hMenu, UINT item)
-{
-	MENUITEMINFO mmi;
-	ZeroMemory(&mmi, sizeof(MENUITEMINFO));
-	mmi.cbSize = sizeof(MENUITEMINFO);
-	mmi.fMask = MIIM_ID;
-
-	return GetMenuItemInfo(hMenu, item, FALSE, &mmi);
 }
