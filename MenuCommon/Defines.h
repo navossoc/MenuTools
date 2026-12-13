@@ -40,6 +40,7 @@
 #define MT_MENU_TRANSPARENCY		  (WM_USER + 0x2200)
 #define MT_MENU_ALWAYS_ON_TOP		  (WM_USER + 0x2010)
 #define MT_MENU_MINIMIZE_TO_TRAY	  (WM_USER + 0x2020)
+#define MT_MENU_ROLL_UP				  (WM_USER + 0x2040)
 #define MT_MENU_SEPARATOR			  (WM_USER + 0x2030)
 
 // Menu -> Priority

@@ -8,6 +8,15 @@
 constexpr uint32_t MT_SHARED_CONFIG_MAGIC = 0x4D544332u; // 'MTC2'
 constexpr uint32_t MT_SHARED_CONFIG_STRUCT_VERSION = 1u;
 
+// Action of the middle click on the title bar
+enum MiddleClickAction : uint32_t
+{
+	MT_MIDDLE_DISABLED = 0u,
+	MT_MIDDLE_ROLL_UP = 1u,
+	MT_MIDDLE_MINIMIZE_TO_TRAY = 2u,
+	MT_MIDDLE_ALWAYS_ON_TOP = 3u
+};
+
 // Fixed-layout POD struct shared across x64, x86, and ARM64 processes
 #pragma pack(push, 8)
 struct SharedConfig
@@ -15,6 +24,7 @@ struct SharedConfig
 	uint32_t magic;
 	uint32_t structVersion;
 	volatile LONG revision;
+	uint32_t middleClickAction;
 };
 #pragma pack(pop)
 
@@ -77,6 +87,7 @@ public:
 		ZeroMemory(m_pView, sizeof(SharedConfig));
 		m_pView->magic = MT_SHARED_CONFIG_MAGIC;
 		m_pView->structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
+		m_pView->middleClickAction = MT_MIDDLE_ROLL_UP;
 		InterlockedIncrement(&m_pView->revision);
 		return true;
 	}
@@ -91,8 +102,7 @@ public:
 		const LONG nextRev = m_pView->revision + 1;
 		m_pView->magic = MT_SHARED_CONFIG_MAGIC;
 		m_pView->structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
-		// Each setting is copied here
-		UNREFERENCED_PARAMETER(cfg);
+		m_pView->middleClickAction = cfg.middleClickAction;
 
 		InterlockedExchange(&m_pView->revision, nextRev);
 	}

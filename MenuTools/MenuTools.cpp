@@ -6,6 +6,7 @@
 #include "Hooks.h"
 #include "Startup.h"
 
+#include "MenuCommon/Settings.h"
 #include "MenuCommon/TrayIcon.h"
 
 #define MAX_LOADSTRING		100
@@ -52,6 +53,25 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 	if (!startup.CreateJob())
 	{
 		return FALSE;
+	}
+
+	// Settings, published to the hooked processes of every architecture (primary process only)
+	SharedConfigWriter sharedConfig;
+	if (startup.bPrimary)
+	{
+		AppSettings settings;
+		if (!SettingsManager::Load(settings))
+		{
+			// Create the settings file with the default values, so they can be edited
+			SettingsManager::Save(settings);
+		}
+
+		SharedConfig cfg;
+		SettingsManager::ToSharedConfig(settings, cfg);
+		if (sharedConfig.Create())
+		{
+			sharedConfig.Update(cfg);
+		}
 	}
 
 	// Initialize global strings

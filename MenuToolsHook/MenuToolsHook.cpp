@@ -4,6 +4,8 @@
 #include "pch.h"
 #include "MenuTools.h"
 
+#include "MenuCommon/SharedConfig.h"
+
 #define WM_GETSYSMENU 0x313
 
 // Process messages
@@ -40,13 +42,25 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		return TRUE;
 		break;
 	}
-		// Roll-up/Unroll (hard coded for now)
+		// Middle click on the title bar
 	case WM_NCMBUTTONUP:
 	{
 		// Title bar
 		if (wParam == HTCAPTION)
 		{
-			MenuTools::ToggleRollUp(hWnd);
+			// Action chosen in the settings
+			switch (MenuTools::GetMiddleClickAction())
+			{
+			case MT_MIDDLE_ROLL_UP:
+				MenuTools::ToggleRollUp(hWnd);
+				break;
+			case MT_MIDDLE_MINIMIZE_TO_TRAY:
+				MenuTools::WndProc(hWnd, MT_MENU_MINIMIZE_TO_TRAY, 0);
+				break;
+			case MT_MIDDLE_ALWAYS_ON_TOP:
+				MenuTools::WndProc(hWnd, MT_MENU_ALWAYS_ON_TOP, 0);
+				break;
+			}
 		}
 		return TRUE;
 	}

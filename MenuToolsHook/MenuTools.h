@@ -6,10 +6,14 @@ namespace MenuTools
 	VOID Status(HWND hWnd);
 
 	// Roll-up
+	BOOL IsRolledUp(HWND hWnd);
 	BOOL ToggleRollUp(HWND hWnd);
 	VOID UnrollAll();
 	VOID RestoreAllFromTray();
 	VOID OnWindowDestroy(HWND hWnd);
+
+	// Settings published by the primary process
+	UINT GetMiddleClickAction();
 
 	// Callback
 	BOOL TrayProc(HWND hWnd, WPARAM wParam, LPARAM lParam);

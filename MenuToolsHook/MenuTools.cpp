@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "MenuTools.h"
 
+#include "MenuCommon/SharedConfig.h"
 #include "MenuCommon/TrayIcon.h"
 
 #include <map>
@@ -42,6 +43,10 @@ static BOOL IsInTray(HWND hWnd)
 	SRWLockGuard guard(&lockTrays);
 	return mTrays.find(hWnd) != mTrays.end();
 }
+
+// Settings published by the primary process, read by the GUI threads of the process
+static SharedConfigReader sharedConfig;
+static SRWLOCK lockSharedConfig = SRWLOCK_INIT;
 
 // Takes the icon of the window out of the map; it is removed from the tray when destroyed
 static std::unique_ptr<TrayIcon> TakeFromTray(HWND hWnd)
@@ -101,6 +106,11 @@ BOOL MenuTools::Install(HWND hWnd)
 		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_STRING, MT_MENU_MINIMIZE_TO_TRAY, _T("Minimi&ze to Tray"));
 	}
 
+	if (!IsMenuItem(hMenuSystem, MT_MENU_ROLL_UP))
+	{
+		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_STRING, MT_MENU_ROLL_UP, _T("Roll-&up"));
+	}
+
 	if (!IsMenuItem(hMenuSystem, MT_MENU_SEPARATOR))
 	{
 		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_SEPARATOR, MT_MENU_SEPARATOR, NULL);
@@ -129,6 +139,10 @@ BOOL MenuTools::Uninstall(HWND hWnd)
 		bSuccess = FALSE;
 	}
 	if (!DeleteMenu(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY, MF_BYCOMMAND))
+	{
+		bSuccess = FALSE;
+	}
+	if (!DeleteMenu(hMenuSystem, MT_MENU_ROLL_UP, MF_BYCOMMAND))
 	{
 		bSuccess = FALSE;
 	}
@@ -240,7 +254,23 @@ VOID MenuTools::Status(HWND hWnd)
 		CheckMenuItem(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY, MF_BYCOMMAND | MF_UNCHECKED);
 	}
 
+	// Roll-up
+	if (IsRolledUp(hWnd))
+	{
+		CheckMenuItem(hMenuSystem, MT_MENU_ROLL_UP, MF_BYCOMMAND | MF_CHECKED);
+	}
+	else
+	{
+		CheckMenuItem(hMenuSystem, MT_MENU_ROLL_UP, MF_BYCOMMAND | MF_UNCHECKED);
+	}
+
 	return;
+}
+
+BOOL MenuTools::IsRolledUp(HWND hWnd)
+{
+	SRWLockGuard guard(&lockRolledUp);
+	return mRolledUp.find(hWnd) != mRolledUp.end();
 }
 
 BOOL MenuTools::ToggleRollUp(HWND hWnd)
@@ -322,6 +352,21 @@ VOID MenuTools::RestoreAllFromTray()
 	}
 
 	// The icons are removed when the map is destroyed
+}
+
+UINT MenuTools::GetMiddleClickAction()
+{
+	SharedConfig cfg;
+	{
+		SRWLockGuard guard(&lockSharedConfig);
+		if (sharedConfig.Read(cfg))
+		{
+			return cfg.middleClickAction;
+		}
+	}
+
+	// Without the settings (MenuTools is not running), keep the default action
+	return MT_MIDDLE_ROLL_UP;
 }
 
 VOID MenuTools::OnWindowDestroy(HWND hWnd)
@@ -464,6 +509,12 @@ BOOL MenuTools::WndProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
 			// Remove
 			SetWindowPos(hWnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 		}
+		return TRUE;
+	}
+		// Roll-up
+	case MT_MENU_ROLL_UP:
+	{
+		ToggleRollUp(hWnd);
 		return TRUE;
 	}
 		// Minimize to Tray
