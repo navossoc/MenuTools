@@ -4,8 +4,6 @@
 #include "pch.h"
 #include "MenuTools.h"
 
-#include "MenuCommon/TrayIcon.h"
-
 #define WM_GETSYSMENU 0x313
 
 // Process messages
@@ -65,13 +63,8 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 			// Unroll windows
 			MenuTools::UnrollAll();
 
-			// Restore previous windows
-			for (Tray_It it = mTrays.begin(); it != mTrays.end(); it++)
-			{
-				ShowWindow(it->first, SW_SHOW);
-			}
-			// Destroy all tray icons
-			mTrays.clear();
+			// Restore the windows minimized to the tray and destroy their icons
+			MenuTools::RestoreAllFromTray();
 
 			// Uninstall menus
 			MenuTools::Uninstall(hWnd);

@@ -2,7 +2,6 @@
 #include "Defines.h"
 #include "TrayIcon.h"
 
-Tray_Map mTrays;
 UINT TrayIcon::uId = 0;
 
 TrayIcon::TrayIcon(HWND hWnd)

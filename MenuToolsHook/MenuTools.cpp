@@ -3,6 +3,9 @@
 
 #include "MenuCommon/TrayIcon.h"
 
+#include <map>
+#include <memory>
+
 // Original height of each rolled-up window of this process; the hook runs in the thread
 // of each window, so the map is shared by the GUI threads of the process
 static std::map<HWND, LONG> mRolledUp;
@@ -27,6 +30,32 @@ public:
 private:
 	PSRWLOCK pLock;
 };
+
+// Windows of this process minimized to the tray, also shared by the GUI threads of the process;
+// the lock only guards the map: the icons are shown and removed outside it, since Shell_NotifyIcon
+// and ShowWindow may send messages that go through the hook again
+static std::map<HWND, std::unique_ptr<TrayIcon>> mTrays;
+static SRWLOCK lockTrays = SRWLOCK_INIT;
+
+static BOOL IsInTray(HWND hWnd)
+{
+	SRWLockGuard guard(&lockTrays);
+	return mTrays.find(hWnd) != mTrays.end();
+}
+
+// Takes the icon of the window out of the map; it is removed from the tray when destroyed
+static std::unique_ptr<TrayIcon> TakeFromTray(HWND hWnd)
+{
+	std::unique_ptr<TrayIcon> icon;
+	SRWLockGuard guard(&lockTrays);
+	std::map<HWND, std::unique_ptr<TrayIcon>>::iterator it = mTrays.find(hWnd);
+	if (it != mTrays.end())
+	{
+		icon = std::move(it->second);
+		mTrays.erase(it);
+	}
+	return icon;
+}
 
 BOOL MenuTools::Install(HWND hWnd)
 {
@@ -202,7 +231,7 @@ VOID MenuTools::Status(HWND hWnd)
 	}
 
 	// Minimize to Tray
-	if (mTrays.count(hWnd))
+	if (IsInTray(hWnd))
 	{
 		CheckMenuItem(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY, MF_BYCOMMAND | MF_CHECKED);
 	}
@@ -277,11 +306,34 @@ VOID MenuTools::UnrollAll()
 	}
 }
 
+VOID MenuTools::RestoreAllFromTray()
+{
+	// Take the windows out of the map, then show them outside the lock
+	std::map<HWND, std::unique_ptr<TrayIcon>> trays;
+	{
+		SRWLockGuard guard(&lockTrays);
+		trays.swap(mTrays);
+	}
+
+	// Windows of other threads are shown asynchronously, so a hung window can't block the exit
+	for (std::map<HWND, std::unique_ptr<TrayIcon>>::iterator it = trays.begin(); it != trays.end(); it++)
+	{
+		ShowWindowAsync(it->first, SW_SHOW);
+	}
+
+	// The icons are removed when the map is destroyed
+}
+
 VOID MenuTools::OnWindowDestroy(HWND hWnd)
 {
 	// Forget the window, its handle may be reused by another one
-	SRWLockGuard guard(&lockRolledUp);
-	mRolledUp.erase(hWnd);
+	{
+		SRWLockGuard guard(&lockRolledUp);
+		mRolledUp.erase(hWnd);
+	}
+
+	// Remove its tray icon, if it was minimized to the tray
+	TakeFromTray(hWnd);
 }
 
 BOOL MenuTools::TrayProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
@@ -295,10 +347,7 @@ BOOL MenuTools::TrayProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
 	case WM_LBUTTONDBLCLK:
 	{
 		// Hide tray icon
-		if (mTrays.count(hWnd))
-		{
-			mTrays.erase(hWnd);
-		}
+		TakeFromTray(hWnd);
 
 		ShowWindow(hWnd, SW_SHOW);
 		SetForegroundWindow(hWnd);
@@ -420,30 +469,29 @@ BOOL MenuTools::WndProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
 		// Minimize to Tray
 	case MT_MENU_MINIMIZE_TO_TRAY:
 	{
-		// Check if tray is already add
-		if (mTrays.count(hWnd))
+		// Check if tray is already add (the icon is destroyed with the temporary object)
+		if (TakeFromTray(hWnd))
 		{
-			// Destroy tray icon
-			mTrays.erase(hWnd);
-
 			// Restore window
 			ShowWindow(hWnd, SW_SHOW);
 			SetForegroundWindow(hWnd);
 		}
 		else
 		{
-			// Insert
-			mTrays.insert(Tray_Pair(hWnd, TrayIcon(hWnd)));
 			// Show tray icon
-			if (mTrays.at(hWnd).Show())
+			std::unique_ptr<TrayIcon> icon(new TrayIcon(hWnd));
+			if (icon->Show())
 			{
+				// Insert; an icon left in the map is destroyed outside the lock
+				std::unique_ptr<TrayIcon> old;
+				{
+					SRWLockGuard guard(&lockTrays);
+					old = std::move(mTrays[hWnd]);
+					mTrays[hWnd] = std::move(icon);
+				}
+
 				// Hide window
 				ShowWindow(hWnd, SW_HIDE);
-			}
-			else
-			{
-				// Destroy tray icon
-				mTrays.erase(hWnd);
 			}
 		}
 

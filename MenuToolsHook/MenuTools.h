@@ -8,6 +8,7 @@ namespace MenuTools
 	// Roll-up
 	BOOL ToggleRollUp(HWND hWnd);
 	VOID UnrollAll();
+	VOID RestoreAllFromTray();
 	VOID OnWindowDestroy(HWND hWnd);
 
 	// Callback
