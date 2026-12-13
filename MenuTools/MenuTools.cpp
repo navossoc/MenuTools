@@ -34,6 +34,9 @@ UINT g_uTrayRetries = 0;
 AppSettings g_settings;
 SharedConfigWriter g_sharedConfig;
 
+// Starts the helpers of the other architectures (primary process only)
+Startup* g_pStartup = NULL;
+
 // Forward declarations of functions included in this code module:
 ATOM MyRegisterClass(HINSTANCE hInstance);
 BOOL InitInstance(HINSTANCE, int);
@@ -97,6 +100,10 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		{
 			g_sharedConfig.Update(cfg);
 		}
+
+		// Helpers of the other architectures, as chosen in the settings
+		g_pStartup = &startup;
+		startup.SyncHelpers(g_settings.enableHelperX64, g_settings.enableHelperX86);
 	}
 
 	// Initialize global strings
@@ -304,6 +311,9 @@ void ApplySettings(const AppSettings& settings)
 		ShowTrayIcon();
 	}
 	g_bTrayHidden = g_settings.hideTrayIcon;
+
+	// Helpers of the other architectures
+	g_pStartup->SyncHelpers(g_settings.enableHelperX64, g_settings.enableHelperX86);
 
 	// The keyboard shortcuts are registered again when the window is closed
 }

@@ -84,8 +84,9 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 	}
 	default:
 	{
-		// Quit message
-		if (message == MT_HOOK_MSG_QUIT)
+		// Quit message of the MenuTools process of this architecture (wParam): a helper that quits alone
+		// leaves the windows of the other architectures as they are
+		if (message == MT_HOOK_MSG_QUIT && wParam == MT_MACHINE_CURRENT)
 		{
 			// Unroll windows
 			MenuTools::UnrollAll();

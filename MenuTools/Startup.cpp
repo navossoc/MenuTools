@@ -11,6 +11,7 @@ Startup::Startup()
 	flags = NONE;
 	bPrimary = FALSE;
 	bAnotherInstance = FALSE;
+	bHelpersAllowed = FALSE;
 }
 
 Startup::~Startup()
@@ -34,10 +35,10 @@ VOID Startup::StopHelpers()
 	// Ask each helper to quit, so it removes its hooks and lets Windows unload its DLL;
 	// the ones still running after a while are terminated when the job is closed
 	std::vector<HANDLE> handles;
-	for (const PROCESS_INFORMATION& helper : helpers)
+	for (const Helper& helper : helpers)
 	{
-		PostThreadMessage(helper.dwThreadId, WM_QUIT, 0, 0);
-		handles.push_back(helper.hProcess);
+		PostThreadMessage(helper.pi.dwThreadId, WM_QUIT, 0, 0);
+		handles.push_back(helper.pi.hProcess);
 	}
 
 	WaitForMultipleObjects((DWORD)handles.size(), handles.data(), TRUE, 2000);
@@ -47,6 +48,94 @@ VOID Startup::StopHelpers()
 		CloseHandle(hProcess);
 	}
 	helpers.clear();
+}
+
+VOID Startup::StopHelper(size_t index)
+{
+	// Ask it to quit, like StopHelpers; if it doesn't in a while, end it (Windows removes its hooks)
+	const Helper& helper = helpers[index];
+	PostThreadMessage(helper.pi.dwThreadId, WM_QUIT, 0, 0);
+
+	// While waiting, handle the messages sent to the windows of this thread: the helper broadcasts its quit
+	// message to every window before it ends, and would wait for them
+	BOOL bEnded = FALSE;
+	const ULONGLONG deadline = GetTickCount64() + 2000;
+	for (ULONGLONG now = GetTickCount64(); now < deadline; now = GetTickCount64())
+	{
+		const DWORD dwWait = MsgWaitForMultipleObjects(1, &helper.pi.hProcess, FALSE, (DWORD)(deadline - now), QS_SENDMESSAGE);
+		if (dwWait != WAIT_OBJECT_0 + 1)
+		{
+			bEnded = (dwWait == WAIT_OBJECT_0);
+			break;
+		}
+
+		MSG msg;
+		PeekMessage(&msg, NULL, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+	}
+
+	if (!bEnded)
+	{
+		TerminateProcess(helper.pi.hProcess, 0);
+	}
+
+	CloseHandle(helper.pi.hProcess);
+	helpers.erase(helpers.begin() + index);
+}
+
+VOID Startup::SyncHelpers(BOOL bEnableX64, BOOL bEnableX86)
+{
+	if (!bHelpersAllowed)
+	{
+		return;
+	}
+
+	const USHORT machines[] = { IMAGE_FILE_MACHINE_AMD64, IMAGE_FILE_MACHINE_I386 };
+	for (USHORT machine : machines)
+	{
+		const BOOL bEnable = IsHelperAvailable(machine) && ((machine == IMAGE_FILE_MACHINE_AMD64) ? bEnableX64 : bEnableX86);
+
+		size_t index = 0;
+		while (index < helpers.size() && helpers[index].machine != machine)
+		{
+			index++;
+		}
+		BOOL bRunning = index < helpers.size();
+
+		// A helper that ended by itself is started again
+		if (bRunning && WaitForSingleObject(helpers[index].pi.hProcess, 0) == WAIT_OBJECT_0)
+		{
+			CloseHandle(helpers[index].pi.hProcess);
+			helpers.erase(helpers.begin() + index);
+			bRunning = FALSE;
+		}
+
+		if (bEnable && !bRunning)
+		{
+			CreateJobChild(machine);
+		}
+		else if (!bEnable && bRunning)
+		{
+			StopHelper(index);
+		}
+	}
+}
+
+BOOL Startup::IsHelperAvailable(USHORT machine)
+{
+	if (machine == MT_MACHINE_CURRENT)
+	{
+		return FALSE;
+	}
+
+	switch (GetNativeMachine())
+	{
+	case IMAGE_FILE_MACHINE_ARM64:
+		return machine == IMAGE_FILE_MACHINE_AMD64 || machine == IMAGE_FILE_MACHINE_I386;
+	case IMAGE_FILE_MACHINE_AMD64:
+		return machine == IMAGE_FILE_MACHINE_I386;
+	default:
+		return FALSE;
+	}
 }
 
 BOOL Startup::ParseFlags(LPCWSTR lpCmdLine)
@@ -136,30 +225,8 @@ BOOL Startup::CreateJob()
 		return TRUE;
 	}
 
-	// Architectures the system can run (the current one is skipped)
-	USHORT machines[3] = {};
-	switch (nativeMachine)
-	{
-	case IMAGE_FILE_MACHINE_ARM64:
-		machines[0] = IMAGE_FILE_MACHINE_ARM64;
-		machines[1] = IMAGE_FILE_MACHINE_AMD64;
-		machines[2] = IMAGE_FILE_MACHINE_I386;
-		break;
-	case IMAGE_FILE_MACHINE_AMD64:
-		machines[0] = IMAGE_FILE_MACHINE_AMD64;
-		machines[1] = IMAGE_FILE_MACHINE_I386;
-		break;
-	}
-
-	// Create a child to handle the processes of each other architecture; they are optional,
-	// so the primary process keeps running if one is missing or the system can't run it
-	for (USHORT machine : machines)
-	{
-		if (machine && machine != MT_MACHINE_CURRENT)
-		{
-			CreateJobChild(GetExeName(machine));
-		}
-	}
+	// The helpers of the other architectures are started by SyncHelpers, as chosen in the settings
+	bHelpersAllowed = TRUE;
 #endif
 
 	return TRUE;
@@ -197,8 +264,11 @@ BOOL Startup::RedirectToNative(USHORT nativeMachine)
 	return TRUE;
 }
 
-BOOL Startup::CreateJobChild(LPCWSTR lpExeName)
+// Creates a child to handle the processes of another architecture; it is optional, so the primary process
+// keeps running if it is missing or the system can't run it
+BOOL Startup::CreateJobChild(USHORT machine)
 {
+	LPCWSTR lpExeName = GetExeName(machine);
 	if (!lpExeName)
 	{
 		return FALSE;
@@ -250,7 +320,7 @@ BOOL Startup::CreateJobChild(LPCWSTR lpExeName)
 	{
 		// Keep the process, to stop it cleanly when MenuTools quits
 		pi.hThread = NULL;
-		helpers.push_back(pi);
+		helpers.push_back({ machine, pi });
 		return TRUE;
 	}
 

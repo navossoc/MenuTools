@@ -34,6 +34,11 @@ struct AppSettings
 	// [General] HideTrayIcon: 1 hides the tray icon, like the -hide flag (issue #17)
 	bool hideTrayIcon = false;
 
+	// [General] EnableHelperX64, EnableHelperX86: 1 starts the helper process of the architecture, so MenuTools works in
+	// its programs too (x86 on x64; x64 and x86 on ARM64)
+	bool enableHelperX64 = true;
+	bool enableHelperX86 = true;
+
 	// [MenuItems] Priority, Transparency, AlwaysOnTop, MinimizeToTray, RollUp: 1 shows the item in the system menu
 	uint32_t menuItemsMask = MT_ITEM_ALL;
 

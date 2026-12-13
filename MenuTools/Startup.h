@@ -17,8 +17,14 @@ public:
 	BOOL ParseFlags(LPCWSTR lpCmdLine);
 	BOOL CreateJob();
 
+	// Starts or stops the helper of each architecture, as chosen in the settings (primary process only)
+	VOID SyncHelpers(BOOL bEnableX64, BOOL bEnableX86);
+
 	// Stops the helpers cleanly (called when MenuTools quits)
 	VOID StopHelpers();
+
+	// The system runs programs of the architecture through a helper (x86 on x64; x64 and x86 on ARM64)
+	static BOOL IsHelperAvailable(USHORT machine);
 
 	// Start with Windows: a scheduled task at logon, the same one created by the installer (issue #22)
 	static BOOL IsStartupTaskEnabled();
@@ -34,7 +40,8 @@ public:
 
 private:
 	BOOL RedirectToNative(USHORT nativeMachine);
-	BOOL CreateJobChild(LPCWSTR lpExeName);
+	BOOL CreateJobChild(USHORT machine);
+	VOID StopHelper(size_t index);
 
 	static DWORD RunSchtasks(LPCWSTR lpArgs);
 	static USHORT GetNativeMachine();
@@ -46,6 +53,14 @@ protected:
 	HANDLE hJob;
 	STARTUPINFO si;
 
+	// The job kills the helpers when the primary process ends, so they can be started
+	BOOL bHelpersAllowed;
+
 	// Helpers started by the primary process (only the process handle and the thread id are kept)
-	std::vector<PROCESS_INFORMATION> helpers;
+	struct Helper
+	{
+		USHORT machine;
+		PROCESS_INFORMATION pi;
+	};
+	std::vector<Helper> helpers;
 };

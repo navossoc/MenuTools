@@ -299,6 +299,8 @@ namespace SettingsManager
 		}
 
 		out.hideTrayIcon = GetPrivateProfileIntW(L"General", L"HideTrayIcon", 0, iniPath.c_str()) != 0;
+		out.enableHelperX64 = GetPrivateProfileIntW(L"General", L"EnableHelperX64", 1, iniPath.c_str()) != 0;
+		out.enableHelperX86 = GetPrivateProfileIntW(L"General", L"EnableHelperX86", 1, iniPath.c_str()) != 0;
 
 		out.menuItemsMask = MT_ITEM_NONE;
 		for (uint32_t id = 0; id < MT_ITEM_ID_COUNT; ++id)
@@ -355,6 +357,8 @@ namespace SettingsManager
 		const std::wstring iniPath = GetConfigFilePath(nullptr);
 
 		WriteIniUInt(iniPath, L"General", L"HideTrayIcon", in.hideTrayIcon ? 1 : 0);
+		WriteIniUInt(iniPath, L"General", L"EnableHelperX64", in.enableHelperX64 ? 1 : 0);
+		WriteIniUInt(iniPath, L"General", L"EnableHelperX86", in.enableHelperX86 ? 1 : 0);
 
 		for (uint32_t id = 0; id < MT_ITEM_ID_COUNT; ++id)
 		{

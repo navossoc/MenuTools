@@ -4,6 +4,7 @@
 #include "Startup.h"
 
 #include <CommCtrl.h>
+#include <ShellAPI.h>
 #include <Uxtheme.h>
 #include <algorithm>
 
@@ -369,9 +370,15 @@ namespace
 		CheckDlgButton(hPage, IDC_SET_STARTUP, state.bStartupTask ? BST_CHECKED : BST_UNCHECKED);
 		CheckDlgButton(hPage, IDC_SET_HIDETRAY, settings.hideTrayIcon ? BST_CHECKED : BST_UNCHECKED);
 
+		// Helpers: shown only where the system has them
+		CheckDlgButton(hPage, IDC_SET_HELPER_X86, settings.enableHelperX86 ? BST_CHECKED : BST_UNCHECKED);
+		CheckDlgButton(hPage, IDC_SET_HELPER_X64, settings.enableHelperX64 ? BST_CHECKED : BST_UNCHECKED);
+		ShowWindow(GetDlgItem(hPage, IDC_SET_HELPER_X86), Startup::IsHelperAvailable(IMAGE_FILE_MACHINE_I386) ? SW_SHOW : SW_HIDE);
+		ShowWindow(GetDlgItem(hPage, IDC_SET_HELPER_X64), Startup::IsHelperAvailable(IMAGE_FILE_MACHINE_AMD64) ? SW_SHOW : SW_HIDE);
+
 		bool bPortable = false;
 		SetDlgItemTextW(hPage, IDC_SET_CONFIG_PATH, SettingsManager::GetConfigFilePath(&bPortable).c_str());
-		SetDlgItemText(hPage, IDC_SET_CONFIG_MODE, bPortable ? _T("Portable mode: the settings are kept next to the executable.") : _T("The settings are kept in your user profile. To keep them next to the executable (portable mode), create a portable.txt file there."));
+		SetDlgItemText(hPage, IDC_SET_CONFIG_MODE, bPortable ? _T("Mode: Portable (next to the executable)") : _T("Mode: Standard (%APPDATA%\\MenuTools)"));
 
 		// Menu items, with a check box each
 		hPage = state.hPages[PAGE_MENU_ITEMS];
@@ -449,6 +456,8 @@ namespace
 		// General
 		HWND hPage = state.hPages[PAGE_GENERAL];
 		settings.hideTrayIcon = IsDlgButtonChecked(hPage, IDC_SET_HIDETRAY) == BST_CHECKED;
+		settings.enableHelperX86 = IsDlgButtonChecked(hPage, IDC_SET_HELPER_X86) == BST_CHECKED;
+		settings.enableHelperX64 = IsDlgButtonChecked(hPage, IDC_SET_HELPER_X64) == BST_CHECKED;
 
 		// Menu items
 		hPage = state.hPages[PAGE_MENU_ITEMS];
@@ -515,6 +524,8 @@ namespace
 		const BOOL bStartupTask = IsDlgButtonChecked(state.hPages[PAGE_GENERAL], IDC_SET_STARTUP) == BST_CHECKED;
 		return bStartupTask != state.bStartupTask ||
 			   shown.hideTrayIcon != saved.hideTrayIcon ||
+			   shown.enableHelperX86 != saved.enableHelperX86 ||
+			   shown.enableHelperX64 != saved.enableHelperX64 ||
 			   shown.menuItemsMask != saved.menuItemsMask ||
 			   memcmp(shown.menuOrder, saved.menuOrder, sizeof(saved.menuOrder)) != 0 ||
 			   shown.middleClickAction != saved.middleClickAction ||
@@ -627,6 +638,9 @@ namespace
 		case WM_COMMAND:
 			switch (LOWORD(wParam))
 			{
+			case IDC_SET_CONFIG_OPEN:
+				ShellExecuteW(hPage, L"open", SettingsManager::GetConfigDirectory().c_str(), NULL, NULL, SW_SHOWNORMAL);
+				return TRUE;
 			case IDC_SET_MENU_UP:
 				MoveMenuItem(hPage, -1);
 				return TRUE;

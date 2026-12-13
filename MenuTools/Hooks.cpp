@@ -76,9 +76,10 @@ BOOL Hooks::Uninstall()
 		return TRUE;
 	}
 
-	// Send a especial message to remove menus, with a timeout so a hung window can't block the exit
+	// Send a especial message to remove menus, handled by the hook DLL of this architecture only, with a timeout
+	// so a hung window can't block the exit
 	DWORD_PTR dwResult = 0;
-	SendMessageTimeout(HWND_BROADCAST, MT_HOOK_MSG_QUIT, 0, 0, SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 200, &dwResult);
+	SendMessageTimeout(HWND_BROADCAST, MT_HOOK_MSG_QUIT, MT_MACHINE_CURRENT, 0, SMTO_ABORTIFHUNG | SMTO_NOTIMEOUTIFNOTHUNG, 200, &dwResult);
 
 	BOOL bRetn = TRUE;
 
