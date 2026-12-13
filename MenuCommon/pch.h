@@ -9,5 +9,7 @@
 
 // add headers that you want to pre-compile here
 #include "framework.h"
+#include "Defines.h"
+#include "Logger.h"
 
 #endif //PCH_H

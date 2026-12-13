@@ -13,3 +13,7 @@
 #include <malloc.h>
 #include <memory.h>
 #include <tchar.h>
+
+// Project Header Files
+#include "MenuCommon/Defines.h"
+#include "MenuCommon/Logger.h"
