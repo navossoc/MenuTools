@@ -4,6 +4,8 @@
 
 #include <ShlObj.h>
 #include <Shlwapi.h>
+#include <algorithm>
+#include <cwctype>
 
 #pragma comment(lib, "shlwapi.lib")
 
@@ -84,6 +86,12 @@ namespace SettingsManager
 	void LoadDefaults(AppSettings& out)
 	{
 		out = AppSettings{};
+
+		// Anti-cheat software may unload the hook DLL and crash the game (issue #23)
+		out.exclusions = {
+			L"valorant-win64-shipping.exe",
+			L"vgc.exe"
+		};
 	}
 
 	bool Load(AppSettings& out)
@@ -103,6 +111,26 @@ namespace SettingsManager
 			out.middleClickAction = MT_MIDDLE_ROLL_UP;
 		}
 
+		// Exclusions: only override the defaults if the section has a Count key
+		const int count = static_cast<int>(GetPrivateProfileIntW(L"Exclusions", L"Count", -1, iniPath.c_str()));
+		if (count >= 0)
+		{
+			out.exclusions.clear();
+			const int capped = (count > static_cast<int>(MT_MAX_EXCLUSIONS)) ? static_cast<int>(MT_MAX_EXCLUSIONS) : count;
+			for (int i = 0; i < capped; ++i)
+			{
+				wchar_t key[32] = {};
+				swprintf_s(key, L"Item%d", i);
+				wchar_t buf[MAX_PATH] = {};
+				GetPrivateProfileStringW(L"Exclusions", key, L"", buf, MAX_PATH, iniPath.c_str());
+				std::wstring norm = NormalizeProcessName(buf);
+				if (!norm.empty())
+				{
+					out.exclusions.push_back(norm);
+				}
+			}
+		}
+
 		return true;
 	}
 
@@ -111,6 +139,18 @@ namespace SettingsManager
 		const std::wstring iniPath = GetConfigFilePath(nullptr);
 
 		WriteIniUInt(iniPath, L"Mouse", L"MiddleClickTitleBar", in.middleClickAction);
+
+		// Clear the old exclusions before writing
+		WritePrivateProfileSectionW(L"Exclusions", L"\0", iniPath.c_str());
+		const size_t count = (in.exclusions.size() < MT_MAX_EXCLUSIONS) ? in.exclusions.size() : MT_MAX_EXCLUSIONS;
+		WriteIniUInt(iniPath, L"Exclusions", L"Count", static_cast<uint32_t>(count));
+		for (size_t i = 0; i < count; ++i)
+		{
+			wchar_t key[32] = {};
+			swprintf_s(key, L"Item%zu", i);
+			std::wstring norm = NormalizeProcessName(in.exclusions[i]);
+			WritePrivateProfileStringW(L"Exclusions", key, norm.c_str(), iniPath.c_str());
+		}
 
 		return true;
 	}
@@ -121,5 +161,53 @@ namespace SettingsManager
 		out.magic = MT_SHARED_CONFIG_MAGIC;
 		out.structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
 		out.middleClickAction = in.middleClickAction;
+
+		uint32_t idx = 0;
+		for (const std::wstring& item : in.exclusions)
+		{
+			if (idx >= MT_MAX_EXCLUSIONS)
+			{
+				break;
+			}
+			std::wstring norm = NormalizeProcessName(item);
+			if (!norm.empty())
+			{
+				wcsncpy_s(out.exclusions[idx], MT_MAX_PROC_NAME, norm.c_str(), _TRUNCATE);
+				++idx;
+			}
+		}
+		out.exclusionCount = idx;
+	}
+
+	std::wstring NormalizeProcessName(const std::wstring& name)
+	{
+		// Trim whitespace
+		size_t start = 0;
+		while (start < name.size() && iswspace(name[start]))
+		{
+			++start;
+		}
+		size_t end = name.size();
+		while (end > start && iswspace(name[end - 1]))
+		{
+			--end;
+		}
+
+		// Keep only the file name, if a full path was given
+		std::wstring trimmed = name.substr(start, end - start);
+		const size_t slash = trimmed.find_last_of(L"\\/");
+		if (slash != std::wstring::npos)
+		{
+			trimmed = trimmed.substr(slash + 1);
+		}
+
+		std::transform(trimmed.begin(), trimmed.end(), trimmed.begin(), [](wchar_t c)
+			{ return static_cast<wchar_t>(towlower(c)); });
+
+		if (trimmed.size() >= MT_MAX_PROC_NAME)
+		{
+			trimmed.resize(MT_MAX_PROC_NAME - 1);
+		}
+		return trimmed;
 	}
 }

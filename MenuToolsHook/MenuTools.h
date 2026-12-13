@@ -20,6 +20,9 @@ namespace MenuTools
 	BOOL WndProc(HWND hWnd, WPARAM wParam, LPARAM lParam);
 };
 
+// Set when this process is excluded in the settings (issue #23)
+extern BOOL g_bExcluded;
+
 // Helpers
 BOOL InsertSubMenu(HMENU hMenu, HMENU hSubMenu, UINT uPosition, UINT uFlags, UINT uIDNewItem, LPCWSTR lpNewItem);
 BOOL IsMenuItem(HMENU hMenu, UINT item);

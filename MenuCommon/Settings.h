@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 #include "SharedConfig.h"
 
 // Settings of the application, kept in the INI file
@@ -8,6 +9,9 @@ struct AppSettings
 {
 	// [Mouse] MiddleClickTitleBar: 0 = disabled, 1 = roll-up, 2 = minimize to tray, 3 = always on top
 	uint32_t middleClickAction = MT_MIDDLE_ROLL_UP;
+
+	// [Exclusions] Count and Item0..ItemN: processes where the hook DLL is not loaded (issue #23)
+	std::vector<std::wstring> exclusions;
 };
 
 namespace SettingsManager
@@ -21,4 +25,6 @@ namespace SettingsManager
 	bool Save(const AppSettings& in);
 
 	void ToSharedConfig(const AppSettings& in, SharedConfig& out);
+
+	std::wstring NormalizeProcessName(const std::wstring& name);
 }

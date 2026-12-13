@@ -96,6 +96,12 @@ LRESULT CALLBACK CallWndProc(
 	_In_ WPARAM wParam,
 	_In_ LPARAM lParam)
 {
+	// Excluded process: pass the messages on
+	if (g_bExcluded)
+	{
+		return CallNextHookEx(NULL, nCode, wParam, lParam);
+	}
+
 	switch (nCode)
 	{
 	case HC_ACTION:
@@ -114,6 +120,12 @@ LRESULT CALLBACK GetMsgProc(
 	_In_ WPARAM wParam,
 	_In_ LPARAM lParam)
 {
+	// Excluded process: pass the messages on
+	if (g_bExcluded)
+	{
+		return CallNextHookEx(NULL, code, wParam, lParam);
+	}
+
 	switch (code)
 	{
 	case HC_ACTION:

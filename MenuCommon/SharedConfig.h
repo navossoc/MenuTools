@@ -2,11 +2,16 @@
 
 #include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <sddl.h>
 #include "Defines.h"
 
 constexpr uint32_t MT_SHARED_CONFIG_MAGIC = 0x4D544332u; // 'MTC2'
 constexpr uint32_t MT_SHARED_CONFIG_STRUCT_VERSION = 1u;
+
+// Processes excluded from the hooks (issue #23)
+constexpr uint32_t MT_MAX_EXCLUSIONS = 64u;
+constexpr uint32_t MT_MAX_PROC_NAME = 64u;
 
 // Action of the middle click on the title bar
 enum MiddleClickAction : uint32_t
@@ -25,6 +30,8 @@ struct SharedConfig
 	uint32_t structVersion;
 	volatile LONG revision;
 	uint32_t middleClickAction;
+	uint32_t exclusionCount;
+	wchar_t exclusions[MT_MAX_EXCLUSIONS][MT_MAX_PROC_NAME];
 };
 #pragma pack(pop)
 
@@ -104,6 +111,17 @@ public:
 		m_pView->structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
 		m_pView->middleClickAction = cfg.middleClickAction;
 
+		const uint32_t count = (cfg.exclusionCount < MT_MAX_EXCLUSIONS) ? cfg.exclusionCount : MT_MAX_EXCLUSIONS;
+		m_pView->exclusionCount = count;
+		for (uint32_t i = 0; i < count; ++i)
+		{
+			wcsncpy_s(m_pView->exclusions[i], MT_MAX_PROC_NAME, cfg.exclusions[i], _TRUNCATE);
+		}
+		for (uint32_t i = count; i < MT_MAX_EXCLUSIONS; ++i)
+		{
+			m_pView->exclusions[i][0] = L'\0';
+		}
+
 		InterlockedExchange(&m_pView->revision, nextRev);
 	}
 
@@ -178,7 +196,29 @@ public:
 
 		// Simple lock-free snapshot
 		std::memcpy(&out, (const void*)m_pView, sizeof(SharedConfig));
+		if (out.exclusionCount > MT_MAX_EXCLUSIONS)
+		{
+			out.exclusionCount = MT_MAX_EXCLUSIONS;
+		}
 		return true;
+	}
+
+	static bool IsProcessExcluded(const SharedConfig& cfg, const wchar_t* procName)
+	{
+		if (!procName || procName[0] == L'\0')
+		{
+			return false;
+		}
+
+		const uint32_t count = (cfg.exclusionCount < MT_MAX_EXCLUSIONS) ? cfg.exclusionCount : MT_MAX_EXCLUSIONS;
+		for (uint32_t i = 0; i < count; ++i)
+		{
+			if (cfg.exclusions[i][0] != L'\0' && _wcsicmp(cfg.exclusions[i], procName) == 0)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	void Close()
