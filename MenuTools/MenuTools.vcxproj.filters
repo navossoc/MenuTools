@@ -24,6 +24,9 @@
     <ClInclude Include="..\MenuCommon\Logger.h">
       <Filter>MenuCommon</Filter>
     </ClInclude>
+    <ClInclude Include="..\MenuCommon\Settings.h">
+      <Filter>MenuCommon</Filter>
+    </ClInclude>
     <ClInclude Include="..\MenuCommon\TrayIcon.h">
       <Filter>MenuCommon</Filter>
     </ClInclude>
@@ -47,6 +50,9 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\MenuCommon\Settings.cpp">
+      <Filter>MenuCommon</Filter>
+    </ClCompile>
     <ClCompile Include="..\MenuCommon\TrayIcon.cpp">
       <Filter>MenuCommon</Filter>
     </ClCompile>

@@ -215,6 +215,7 @@
   <ItemGroup>
     <ClInclude Include="..\MenuCommon\Defines.h" />
     <ClInclude Include="..\MenuCommon\Logger.h" />
+    <ClInclude Include="..\MenuCommon\Settings.h" />
     <ClInclude Include="..\MenuCommon\TrayIcon.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="Hooks.h" />
@@ -224,6 +225,7 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\MenuCommon\Settings.cpp" />
     <ClCompile Include="..\MenuCommon\TrayIcon.cpp" />
     <ClCompile Include="Hooks.cpp" />
     <ClCompile Include="MenuTools.cpp" />
