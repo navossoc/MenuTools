@@ -1,0 +1,34 @@
+# Project style, tuned to change as little of the existing code as possible.
+BasedOnStyle: Microsoft
+
+# Indentation: 4-wide tabs, alignment included.
+UseTab: Always
+IndentWidth: 4
+TabWidth: 4
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+NamespaceIndentation: All
+
+# Never join or break lines: keep line breaks as written.
+ColumnLimit: 0
+AlignAfterOpenBracket: DontAlign
+MaxEmptyLinesToKeep: 1
+
+BreakBeforeBraces: Allman
+PointerAlignment: Left
+DerivePointerAlignment: false
+Cpp11BracedListStyle: false
+
+# Alignment
+AlignConsecutiveMacros: AcrossEmptyLinesAndComments
+AlignTrailingComments: true
+AlignEscapedNewlines: Left
+
+# Comments
+FixNamespaceComments: false
+SpacesInLineCommentPrefix:
+  Minimum: 0
+
+# pch.h/framework.h must stay first.
+SortIncludes: Never
+LineEnding: CRLF
