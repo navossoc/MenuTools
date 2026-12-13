@@ -144,18 +144,27 @@ BOOL Startup::CreateJobChild()
 			CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB,
 			NULL, NULL, &si, &pi))
 	{
-		return FALSE;
+		// Try again without CREATE_BREAKAWAY_FROM_JOB, in case the job of the parent forbids breakaway
+		if (!CreateProcessW(szExePath, NULL, NULL, NULL, FALSE,
+				CREATE_SUSPENDED,
+				NULL, NULL, &si, &pi))
+		{
+			return FALSE;
+		}
 	}
 
 	// Assigns a process to an existing job object
 	if (!AssignProcessToJobObject(hJob, pi.hProcess))
 	{
+		// Don't leave the child suspended forever
+		TerminateProcess(pi.hProcess, 1);
 		return FALSE;
 	}
 
 	// Execution of the thread is resumed
-	if (ResumeThread(pi.hThread) == -1)
+	if (ResumeThread(pi.hThread) == (DWORD)-1)
 	{
+		TerminateProcess(pi.hProcess, 1);
 		return FALSE;
 	}
 
