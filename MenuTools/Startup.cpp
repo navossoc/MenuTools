@@ -106,9 +106,14 @@ BOOL Startup::CreateJob()
 	}
 
 	// Architectures the system can run (the current one is skipped)
-	USHORT machines[2] = {};
+	USHORT machines[3] = {};
 	switch (nativeMachine)
 	{
+	case IMAGE_FILE_MACHINE_ARM64:
+		machines[0] = IMAGE_FILE_MACHINE_ARM64;
+		machines[1] = IMAGE_FILE_MACHINE_AMD64;
+		machines[2] = IMAGE_FILE_MACHINE_I386;
+		break;
 	case IMAGE_FILE_MACHINE_AMD64:
 		machines[0] = IMAGE_FILE_MACHINE_AMD64;
 		machines[1] = IMAGE_FILE_MACHINE_I386;
@@ -254,6 +259,8 @@ LPCWSTR Startup::GetExeName(USHORT machine)
 		return MT_EXE_NAME_X86;
 	case IMAGE_FILE_MACHINE_AMD64:
 		return MT_EXE_NAME_X64;
+	case IMAGE_FILE_MACHINE_ARM64:
+		return MT_EXE_NAME_ARM64;
 	default:
 		return NULL;
 	}

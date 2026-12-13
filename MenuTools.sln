@@ -9,24 +9,34 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "MenuToolsHook", "MenuToolsH
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|ARM64 = Debug|ARM64
 		Debug|x64 = Debug|x64
 		Debug|x86 = Debug|x86
+		Release|ARM64 = Release|ARM64
 		Release|x64 = Release|x64
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Debug|ARM64.Build.0 = Debug|ARM64
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Debug|x64.ActiveCfg = Debug|x64
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Debug|x64.Build.0 = Debug|x64
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Debug|x86.ActiveCfg = Debug|Win32
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Debug|x86.Build.0 = Debug|Win32
+		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Release|ARM64.ActiveCfg = Release|ARM64
+		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Release|ARM64.Build.0 = Release|ARM64
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Release|x64.ActiveCfg = Release|x64
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Release|x64.Build.0 = Release|x64
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Release|x86.ActiveCfg = Release|Win32
 		{1D864439-43FC-407C-B176-DD5C23F48EA5}.Release|x86.Build.0 = Release|Win32
+		{34AE5648-876C-4110-A892-817CCB0C3202}.Debug|ARM64.ActiveCfg = Debug|ARM64
+		{34AE5648-876C-4110-A892-817CCB0C3202}.Debug|ARM64.Build.0 = Debug|ARM64
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Debug|x64.ActiveCfg = Debug|x64
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Debug|x64.Build.0 = Debug|x64
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Debug|x86.ActiveCfg = Debug|Win32
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Debug|x86.Build.0 = Debug|Win32
+		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|ARM64.ActiveCfg = Release|ARM64
+		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|ARM64.Build.0 = Release|ARM64
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|x64.ActiveCfg = Release|x64
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|x64.Build.0 = Release|x64
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|x86.ActiveCfg = Release|Win32

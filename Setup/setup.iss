@@ -33,7 +33,7 @@ SourceDir=..
 Compression=lzma
 SolidCompression=yes
 MinVersion=6.1sp1
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible or arm64
 PrivilegesRequired=admin
 UninstallDisplayIcon={uninstallexe}
 
@@ -66,9 +66,11 @@ Type: files; Name: "{app}\MenuToolsHook64.dll"
 
 [Files]
 Source: "Release\MenuTools_x86.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete;
-Source: "Release\MenuTools_x64.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: Is64BitInstallMode
+Source: "Release\MenuTools_x64.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: IsX64Compatible
 Source: "Release\MenuToolsHook_x86.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete
-Source: "Release\MenuToolsHook_x64.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: Is64BitInstallMode
+Source: "Release\MenuToolsHook_x64.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: IsX64Compatible
+Source: "Release\MenuTools_ARM64.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: IsArm64
+Source: "Release\MenuToolsHook_ARM64.dll"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete; Check: IsArm64
 Source: "Setup\icon\*"; DestDir: "{app}\icon"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "Setup\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -92,7 +94,9 @@ Filename: "schtasks"; Parameters: "/Delete /TN ""{#MyAppName}"" /F"; Flags: runh
 function GetMainExeName(Param: String): String;
 begin
   // Native build of the system, it starts the builds of the other architectures as helpers
-  if Is64BitInstallMode then
+  if IsArm64 then
+    Result := 'MenuTools_ARM64.exe'
+  else if Is64BitInstallMode then
     Result := 'MenuTools_x64.exe'
   else
     Result := 'MenuTools_x86.exe';

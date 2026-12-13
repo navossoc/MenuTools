@@ -8,6 +8,10 @@
 #define MT_MACHINE_CURRENT IMAGE_FILE_MACHINE_AMD64
 #define MT_DLL_CURRENT	   _T("MenuToolsHook_x64.dll")
 #define MT_IDS_APP_TITLE   IDS_APP_TITLE64
+#elif defined(_M_ARM64)
+#define MT_MACHINE_CURRENT IMAGE_FILE_MACHINE_ARM64
+#define MT_DLL_CURRENT	   _T("MenuToolsHook_ARM64.dll")
+#define MT_IDS_APP_TITLE   IDS_APP_TITLE_ARM64
 #elif defined(_M_IX86)
 #define MT_MACHINE_CURRENT IMAGE_FILE_MACHINE_I386
 #define MT_DLL_CURRENT	   _T("MenuToolsHook_x86.dll")
@@ -19,6 +23,7 @@
 // Strings
 #define MT_EXE_NAME_X86				  _T("MenuTools_x86.exe")
 #define MT_EXE_NAME_X64				  _T("MenuTools_x64.exe")
+#define MT_EXE_NAME_ARM64			  _T("MenuTools_ARM64.exe")
 #define MT_JOB_NAME					  _T("MenuToolsJob")
 
 // Hook
