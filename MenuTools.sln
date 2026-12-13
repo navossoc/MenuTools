@@ -7,8 +7,6 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "MenuTools", "MenuTools\Menu
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "MenuToolsHook", "MenuToolsHook\MenuToolsHook.vcxproj", "{34AE5648-876C-4110-A892-817CCB0C3202}"
 EndProject
-Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "MenuCommon", "MenuCommon\MenuCommon.vcxproj", "{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -33,14 +31,6 @@ Global
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|x64.Build.0 = Release|x64
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|x86.ActiveCfg = Release|Win32
 		{34AE5648-876C-4110-A892-817CCB0C3202}.Release|x86.Build.0 = Release|Win32
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Debug|x64.ActiveCfg = Debug|x64
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Debug|x64.Build.0 = Debug|x64
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Debug|x86.ActiveCfg = Debug|Win32
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Debug|x86.Build.0 = Debug|Win32
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Release|x64.ActiveCfg = Release|x64
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Release|x64.Build.0 = Release|x64
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Release|x86.ActiveCfg = Release|Win32
-		{107FF1C3-8254-4974-8DF5-4ADD2EFF563D}.Release|x86.Build.0 = Release|Win32
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

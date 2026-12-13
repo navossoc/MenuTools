@@ -1,4 +1,5 @@
-#include "pch.h"
+#include "framework.h"
+#include "Defines.h"
 #include "TrayIcon.h"
 
 Tray_Map mTrays;

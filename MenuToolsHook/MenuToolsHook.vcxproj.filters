@@ -1,6 +1,9 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="MenuCommon">
+      <UniqueIdentifier>{F30308F3-5CC9-4E4D-A706-201A8450EFF3}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files">
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
       <Extensions>cpp;c;cc;cxx;c++;cppm;ixx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
@@ -15,6 +18,15 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="..\MenuCommon\Defines.h">
+      <Filter>MenuCommon</Filter>
+    </ClInclude>
+    <ClInclude Include="..\MenuCommon\Logger.h">
+      <Filter>MenuCommon</Filter>
+    </ClInclude>
+    <ClInclude Include="..\MenuCommon\TrayIcon.h">
+      <Filter>MenuCommon</Filter>
+    </ClInclude>
     <ClInclude Include="MenuTools.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -29,6 +41,9 @@
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\MenuCommon\TrayIcon.cpp">
+      <Filter>MenuCommon</Filter>
+    </ClCompile>
     <ClCompile Include="MenuToolsHook.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
