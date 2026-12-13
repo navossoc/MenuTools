@@ -21,7 +21,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}
-DefaultDirName={pf}\{#MyAppName}
+DefaultDirName={autopf}\{#MyAppName}
 DisableDirPage=yes
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -63,6 +63,8 @@ Type: files; Name: "{app}\MenuTools.exe"
 Type: files; Name: "{app}\MenuTools64.exe"
 Type: files; Name: "{app}\MenuToolsHook.dll"
 Type: files; Name: "{app}\MenuToolsHook64.dll"
+; Startup shortcut of previous versions, replaced by the scheduled task
+Type: files; Name: "{commonstartup}\{#MyAppName}.lnk"
 
 [Files]
 Source: "Release\MenuTools_x86.exe"; DestDir: "{app}"; Flags: ignoreversion uninsrestartdelete;
@@ -79,16 +81,18 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{code:GetMainExeName}"
 Name: "{group}\{cm:ProgramOnTheWeb,{#MyAppName}}"; Filename: "{#MyAppURL}"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\{code:GetMainExeName}"; Tasks: desktopicon
-Name: "{commonstartup}\{#MyAppName}"; Filename: "{app}\{code:GetMainExeName}"; Tasks: startupicon
 
 [Run]
 Filename: "{app}\{code:GetMainExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall runascurrentuser skipifsilent
-Filename: "schtasks"; \
+; Start with Windows through a scheduled task: the program asks for elevation, which Windows doesn't
+; grant to the programs in the Startup folder or in the Run key at logon
+Filename: "{sys}\schtasks.exe"; \
     Parameters: "/Create /SC ONLOGON /TN ""{#MyAppName}"" /TR ""'{app}\{code:GetMainExeName}'"" /RL HIGHEST /F"; \
     Flags: runhidden; Tasks: startupicon
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#MyAppName}"" /F"; Flags: runhidden; Tasks: not startupicon
 
 [UninstallRun]
-Filename: "schtasks"; Parameters: "/Delete /TN ""{#MyAppName}"" /F"; Flags: runhidden
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#MyAppName}"" /F"; RunOnceId: "DeleteTask"; Flags: runhidden
 
 [Code]
 function GetMainExeName(Param: String): String;
