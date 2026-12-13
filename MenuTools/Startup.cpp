@@ -8,15 +8,26 @@ Startup::Startup()
 	ZeroMemory(&si, sizeof(STARTUPINFO));
 	si.cb = sizeof(STARTUPINFO);
 	ZeroMemory(&pi, sizeof(PROCESS_INFORMATION));
+	hJob = NULL;
 	flags = NONE;
 }
 
 Startup::~Startup()
 {
-	CloseHandle(pi.hProcess);
-	CloseHandle(pi.hThread);
+	// Close only the handles that were opened
+	if (pi.hProcess)
+	{
+		CloseHandle(pi.hProcess);
+	}
+	if (pi.hThread)
+	{
+		CloseHandle(pi.hThread);
+	}
 
-	CloseHandle(hJob);
+	if (hJob)
+	{
+		CloseHandle(hJob);
+	}
 }
 
 BOOL Startup::ParseFlags(LPCWSTR lpCmdLine)
@@ -76,6 +87,7 @@ BOOL Startup::CreateJob()
 #ifdef _WIN64
 		// Close the job handle
 		CloseHandle(hJob);
+		hJob = NULL;
 		// Don't create child and allow process creation
 		return TRUE;
 #else
