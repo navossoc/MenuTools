@@ -104,6 +104,8 @@ namespace SettingsManager
 			return false;
 		}
 
+		out.hideTrayIcon = GetPrivateProfileIntW(L"General", L"HideTrayIcon", 0, iniPath.c_str()) != 0;
+
 		out.middleClickAction = static_cast<uint32_t>(
 			GetPrivateProfileIntW(L"Mouse", L"MiddleClickTitleBar", MT_MIDDLE_ROLL_UP, iniPath.c_str()));
 		if (out.middleClickAction > MT_MIDDLE_ALWAYS_ON_TOP)
@@ -137,6 +139,8 @@ namespace SettingsManager
 	bool Save(const AppSettings& in)
 	{
 		const std::wstring iniPath = GetConfigFilePath(nullptr);
+
+		WriteIniUInt(iniPath, L"General", L"HideTrayIcon", in.hideTrayIcon ? 1 : 0);
 
 		WriteIniUInt(iniPath, L"Mouse", L"MiddleClickTitleBar", in.middleClickAction);
 

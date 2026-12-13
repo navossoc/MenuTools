@@ -7,6 +7,9 @@
 // Settings of the application, kept in the INI file
 struct AppSettings
 {
+	// [General] HideTrayIcon: 1 hides the tray icon, like the -hide flag (issue #17)
+	bool hideTrayIcon = false;
+
 	// [Mouse] MiddleClickTitleBar: 0 = disabled, 1 = roll-up, 2 = minimize to tray, 3 = always on top
 	uint32_t middleClickAction = MT_MIDDLE_ROLL_UP;
 

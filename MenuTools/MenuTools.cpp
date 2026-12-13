@@ -56,10 +56,10 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 	}
 
 	// Settings, published to the hooked processes of every architecture (primary process only)
+	AppSettings settings;
 	SharedConfigWriter sharedConfig;
 	if (startup.bPrimary)
 	{
-		AppSettings settings;
 		if (!SettingsManager::Load(settings))
 		{
 			// Create the settings file with the default values, so they can be edited
@@ -85,9 +85,9 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		return FALSE;
 	}
 
-	// Create tray icon (primary process only), unless it is hidden
+	// Create tray icon (primary process only), unless it is hidden by the -hide flag or by the settings
 	TrayIcon tray(g_hWnd);
-	if (startup.bPrimary && !(startup.flags & Startup::HIDE_TRAY))
+	if (startup.bPrimary && !(startup.flags & Startup::HIDE_TRAY) && !settings.hideTrayIcon)
 	{
 		tray.SetCallBackMessage(MT_TRAY_MESSAGE);
 		g_pTray = &tray;
