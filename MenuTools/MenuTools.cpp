@@ -5,6 +5,7 @@
 #include "MenuTools.h"
 #include "Hooks.h"
 #include "SettingsDialog.h"
+#include "Shortcuts.h"
 #include "Startup.h"
 
 #include "MenuCommon/Settings.h"
@@ -130,6 +131,9 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		{
 			ShowTrayIcon();
 		}
+
+		// Keyboard shortcuts (issue #10)
+		Shortcuts::Register(g_hWnd, g_settings);
 	}
 
 	// Install wide hooks
@@ -290,6 +294,9 @@ void ApplySettings(const AppSettings& settings)
 		ShowTrayIcon();
 	}
 	g_bTrayHidden = g_settings.hideTrayIcon;
+
+	// Keyboard shortcuts
+	Shortcuts::Register(g_hWnd, g_settings);
 }
 
 //
@@ -321,6 +328,12 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
 	switch (message)
 	{
+	case WM_HOTKEY:
+		if (!Shortcuts::OnHotkey(wParam))
+		{
+			return DefWindowProc(hWnd, message, wParam, lParam);
+		}
+		return 0;
 	case WM_TIMER:
 		if (wParam == IDT_TRAY_RETRY)
 		{

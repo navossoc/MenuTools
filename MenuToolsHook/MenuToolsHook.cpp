@@ -97,6 +97,13 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 			MenuTools::Uninstall(hWnd);
 			return TRUE;
 		}
+
+		// Keyboard shortcut, posted by the primary process to the window in the foreground (issue #10)
+		if (message == MT_HOOK_MSG_COMMAND)
+		{
+			MenuTools::Command(hWnd, (UINT)wParam);
+			return TRUE;
+		}
 	}
 	}
 

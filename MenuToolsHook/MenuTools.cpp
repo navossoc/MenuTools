@@ -448,6 +448,46 @@ BOOL MenuTools::Uninstall(HWND hWnd)
 	return DeleteOwnedItems(hMenuSystem);
 }
 
+// Gets the transparency level of the window, as the command of its menu item
+static UINT GetTransparencyLevel(HWND hWnd)
+{
+	UINT uLevel = MT_MENU_TRANSPARENCY_0;
+	COLORREF crKey;
+	BYTE bAlpha;
+	DWORD dwFlags;
+	if (GetLayeredWindowAttributes(hWnd, &crKey, &bAlpha, &dwFlags))
+	{
+		if (crKey == 0 && dwFlags == LWA_ALPHA)
+		{
+			if (bAlpha > 229)
+			{
+				uLevel = MT_MENU_TRANSPARENCY_0;
+			}
+			else if (bAlpha > 204)
+			{
+				uLevel = MT_MENU_TRANSPARENCY_10;
+			}
+			else if (bAlpha > 178)
+			{
+				uLevel = MT_MENU_TRANSPARENCY_20;
+			}
+			else if (bAlpha > 153)
+			{
+				uLevel = MT_MENU_TRANSPARENCY_30;
+			}
+			else if (bAlpha > 127)
+			{
+				uLevel = MT_MENU_TRANSPARENCY_40;
+			}
+			else
+			{
+				uLevel = MT_MENU_TRANSPARENCY_50;
+			}
+		}
+	}
+	return uLevel;
+}
+
 VOID MenuTools::Status(HWND hWnd)
 {
 	UINT offset = 0;
@@ -485,40 +525,7 @@ VOID MenuTools::Status(HWND hWnd)
 	CheckMenuRadioItem(hMenuSystem, MT_MENU_PRIORITY_REALTIME + offset, MT_MENU_PRIORITY_LOW + offset, uPriority + offset, MF_BYCOMMAND);
 
 	// Transparency
-	UINT uLevel = MT_MENU_TRANSPARENCY_0;
-	COLORREF crKey;
-	BYTE bAlpha;
-	DWORD dwFlags;
-	if (GetLayeredWindowAttributes(hWnd, &crKey, &bAlpha, &dwFlags))
-	{
-		if (crKey == 0 && dwFlags == LWA_ALPHA)
-		{
-			if (bAlpha > 229)
-			{
-				uLevel = MT_MENU_TRANSPARENCY_0;
-			}
-			else if (bAlpha > 204)
-			{
-				uLevel = MT_MENU_TRANSPARENCY_10;
-			}
-			else if (bAlpha > 178)
-			{
-				uLevel = MT_MENU_TRANSPARENCY_20;
-			}
-			else if (bAlpha > 153)
-			{
-				uLevel = MT_MENU_TRANSPARENCY_30;
-			}
-			else if (bAlpha > 127)
-			{
-				uLevel = MT_MENU_TRANSPARENCY_40;
-			}
-			else
-			{
-				uLevel = MT_MENU_TRANSPARENCY_50;
-			}
-		}
-	}
+	const UINT uLevel = GetTransparencyLevel(hWnd);
 	CheckMenuRadioItem(hMenuSystem, MT_MENU_TRANSPARENCY_0 + offset, MT_MENU_TRANSPARENCY_50 + offset, uLevel + offset, MF_BYCOMMAND);
 
 	// Always on Top
@@ -775,6 +782,22 @@ BOOL MenuTools::Command(HWND hWnd, UINT wmId)
 		}
 
 		return TRUE;
+	}
+		// Transparency, one step from the current level (keyboard shortcuts), between the levels of the menu
+	case MT_CMD_TRANSPARENCY_MORE:
+	case MT_CMD_TRANSPARENCY_LESS:
+	{
+		const UINT step = MT_MENU_TRANSPARENCY_10 - MT_MENU_TRANSPARENCY_0;
+		UINT uLevel = GetTransparencyLevel(hWnd);
+		if (wmId == MT_CMD_TRANSPARENCY_MORE && uLevel < MT_MENU_TRANSPARENCY_50)
+		{
+			uLevel += step;
+		}
+		else if (wmId == MT_CMD_TRANSPARENCY_LESS && uLevel > MT_MENU_TRANSPARENCY_0)
+		{
+			uLevel -= step;
+		}
+		return Command(hWnd, uLevel);
 	}
 		// Always On Top
 	case MT_MENU_ALWAYS_ON_TOP:

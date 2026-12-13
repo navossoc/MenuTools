@@ -338,6 +338,7 @@ namespace
 			   shown.menuItemsMask != saved.menuItemsMask ||
 			   memcmp(shown.menuOrder, saved.menuOrder, sizeof(saved.menuOrder)) != 0 ||
 			   shown.middleClickAction != saved.middleClickAction ||
+			   memcmp(shown.hotkeys, saved.hotkeys, sizeof(saved.hotkeys)) != 0 ||
 			   shownExclusions != savedExclusions;
 	}
 

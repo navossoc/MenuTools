@@ -23,6 +23,146 @@ namespace
 		L"RollUp"
 	};
 
+	// Keys of the [Shortcuts] section, in the order of HotkeyAction
+	constexpr const wchar_t* kHotkeyKeys[HK_COUNT] = {
+		L"AlwaysOnTop",
+		L"MinimizeToTray",
+		L"RollUp",
+		L"IncreaseTransparency",
+		L"DecreaseTransparency",
+		L"ResetTransparency"
+	};
+
+	// Names of the modifiers of a shortcut, in the order they are written
+	const struct
+	{
+		UINT modifier;
+		const wchar_t* name;
+	} kModifierNames[] = {
+		{ MOD_WIN, L"Win" },
+		{ MOD_CONTROL, L"Ctrl" },
+		{ MOD_ALT, L"Alt" },
+		{ MOD_SHIFT, L"Shift" }
+	};
+
+	// Names of the keys other than letters, digits, F1-F24 and Num0-Num9; the other keys are written by their
+	// virtual key code (0xBA, for example). Not the names of GetKeyNameText, which depend on the language
+	const struct
+	{
+		UINT vk;
+		const wchar_t* name;
+	} kKeyNames[] = {
+		{ VK_SPACE, L"Space" },
+		{ VK_RETURN, L"Enter" },
+		{ VK_TAB, L"Tab" },
+		{ VK_BACK, L"Backspace" },
+		{ VK_ESCAPE, L"Esc" },
+		{ VK_INSERT, L"Insert" },
+		{ VK_DELETE, L"Delete" },
+		{ VK_HOME, L"Home" },
+		{ VK_END, L"End" },
+		{ VK_PRIOR, L"PageUp" },
+		{ VK_NEXT, L"PageDown" },
+		{ VK_LEFT, L"Left" },
+		{ VK_UP, L"Up" },
+		{ VK_RIGHT, L"Right" },
+		{ VK_DOWN, L"Down" },
+		{ VK_PAUSE, L"Pause" },
+		{ VK_SNAPSHOT, L"PrintScreen" },
+		{ VK_MULTIPLY, L"NumMultiply" },
+		{ VK_ADD, L"NumAdd" },
+		{ VK_SUBTRACT, L"NumSubtract" },
+		{ VK_DECIMAL, L"NumDecimal" },
+		{ VK_DIVIDE, L"NumDivide" },
+		{ VK_OEM_PLUS, L"Plus" },
+		{ VK_OEM_MINUS, L"Minus" },
+		{ VK_OEM_COMMA, L"Comma" },
+		{ VK_OEM_PERIOD, L"Period" }
+	};
+
+	std::wstring Trim(const std::wstring& text)
+	{
+		size_t first = 0;
+		size_t last = text.size();
+		while (first < last && iswspace(text[first]))
+		{
+			++first;
+		}
+		while (last > first && iswspace(text[last - 1]))
+		{
+			--last;
+		}
+		return text.substr(first, last - first);
+	}
+
+	std::wstring FormatKey(UINT vk)
+	{
+		wchar_t buf[16] = {};
+		if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9'))
+		{
+			buf[0] = static_cast<wchar_t>(vk);
+		}
+		else if (vk >= VK_F1 && vk <= VK_F24)
+		{
+			swprintf_s(buf, L"F%u", vk - VK_F1 + 1);
+		}
+		else if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9)
+		{
+			swprintf_s(buf, L"Num%u", vk - VK_NUMPAD0);
+		}
+		else
+		{
+			for (const auto& key : kKeyNames)
+			{
+				if (key.vk == vk)
+				{
+					return key.name;
+				}
+			}
+			swprintf_s(buf, L"0x%02X", vk);
+		}
+		return buf;
+	}
+
+	// Returns 0 if the name is not known
+	UINT ParseKey(const std::wstring& name)
+	{
+		if (name.empty())
+		{
+			return 0;
+		}
+		if (name.size() == 1 && iswalnum(name[0]) && name[0] < 0x80)
+		{
+			return towupper(name[0]);
+		}
+
+		unsigned int number = 0;
+		wchar_t extra = 0;
+		if ((name[0] == L'F' || name[0] == L'f') && swscanf_s(name.c_str() + 1, L"%u%c", &number, &extra, 1) == 1 &&
+			number >= 1 && number <= 24)
+		{
+			return VK_F1 + number - 1;
+		}
+		if (_wcsnicmp(name.c_str(), L"Num", 3) == 0 && name.size() == 4 && name[3] >= L'0' && name[3] <= L'9')
+		{
+			return VK_NUMPAD0 + (name[3] - L'0');
+		}
+		if (_wcsnicmp(name.c_str(), L"0x", 2) == 0 && swscanf_s(name.c_str() + 2, L"%x%c", &number, &extra, 1) == 1 &&
+			number > 0 && number < 0xFF)
+		{
+			return number;
+		}
+
+		for (const auto& key : kKeyNames)
+		{
+			if (_wcsicmp(name.c_str(), key.name) == 0)
+			{
+				return key.vk;
+			}
+		}
+		return 0;
+	}
+
 	// Reads the order of the menu items from their names, separated by commas
 	void ParseMenuOrder(const wchar_t* text, uint8_t (&order)[MT_ITEM_ID_COUNT])
 	{
@@ -180,6 +320,13 @@ namespace SettingsManager
 			out.middleClickAction = MT_MIDDLE_ROLL_UP;
 		}
 
+		for (int i = 0; i < HK_COUNT; ++i)
+		{
+			wchar_t hotkey[64] = {};
+			GetPrivateProfileStringW(L"Shortcuts", kHotkeyKeys[i], L"", hotkey, ARRAYSIZE(hotkey), iniPath.c_str());
+			out.hotkeys[i] = ParseHotkey(hotkey);
+		}
+
 		// Exclusions: only override the defaults if the section has a Count key
 		const int count = static_cast<int>(GetPrivateProfileIntW(L"Exclusions", L"Count", -1, iniPath.c_str()));
 		if (count >= 0)
@@ -229,6 +376,11 @@ namespace SettingsManager
 		WritePrivateProfileStringW(L"MenuItems", L"Order", order.c_str(), iniPath.c_str());
 
 		WriteIniUInt(iniPath, L"Mouse", L"MiddleClickTitleBar", in.middleClickAction);
+
+		for (int i = 0; i < HK_COUNT; ++i)
+		{
+			WritePrivateProfileStringW(L"Shortcuts", kHotkeyKeys[i], FormatHotkey(in.hotkeys[i]).c_str(), iniPath.c_str());
+		}
 
 		// Clear the old exclusions before writing
 		WritePrivateProfileSectionW(L"Exclusions", L"\0", iniPath.c_str());
@@ -301,5 +453,70 @@ namespace SettingsManager
 			trimmed.resize(MT_MAX_PROC_NAME - 1);
 		}
 		return trimmed;
+	}
+
+	std::wstring FormatHotkey(const HotkeyBinding& hotkey)
+	{
+		if (!hotkey.IsBound())
+		{
+			return std::wstring();
+		}
+
+		std::wstring text;
+		for (const auto& modifier : kModifierNames)
+		{
+			if (hotkey.modifiers & modifier.modifier)
+			{
+				text += modifier.name;
+				text += L'+';
+			}
+		}
+		return text + FormatKey(hotkey.vk);
+	}
+
+	HotkeyBinding ParseHotkey(const std::wstring& text)
+	{
+		// The modifiers, then the key, separated by '+'
+		HotkeyBinding hotkey;
+		size_t start = 0;
+		while (start < text.size())
+		{
+			size_t plus = text.find(L'+', start);
+			const bool bLast = (plus == std::wstring::npos);
+			if (bLast)
+			{
+				plus = text.size();
+			}
+
+			const std::wstring name = Trim(text.substr(start, plus - start));
+			if (bLast)
+			{
+				hotkey.vk = ParseKey(name);
+				break;
+			}
+
+			bool bFound = false;
+			for (const auto& modifier : kModifierNames)
+			{
+				if (_wcsicmp(name.c_str(), modifier.name) == 0)
+				{
+					hotkey.modifiers |= modifier.modifier;
+					bFound = true;
+				}
+			}
+
+			// Unknown modifier: no shortcut
+			if (!bFound)
+			{
+				return HotkeyBinding();
+			}
+			start = plus + 1;
+		}
+
+		if (!hotkey.IsBound())
+		{
+			return HotkeyBinding();
+		}
+		return hotkey;
 	}
 }

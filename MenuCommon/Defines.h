@@ -38,6 +38,10 @@
 #define MT_HOOK_MSG_QUIT			  RegisterWindowMessage(_T("MenuToolsQuit"))
 #define MT_HOOK_MSG_TRAY			  (WM_USER + 0x210)
 
+// Asks the hook in the process of a window to run a command on it (wParam: the command, without the offset of the
+// window); posted by the primary process for the keyboard shortcuts (issue #10)
+#define MT_HOOK_MSG_COMMAND			  RegisterWindowMessage(_T("MenuToolsCommand"))
+
 // Menu
 #define MT_MENU_PRIORITY			  (WM_USER + 0x2100)
 #define MT_MENU_TRANSPARENCY		  (WM_USER + 0x2200)
@@ -66,6 +70,10 @@
 #define MT_MENU_TRANSPARENCY_80		  (WM_USER + 0x2290)
 #define MT_MENU_TRANSPARENCY_90		  (WM_USER + 0x22A0)
 #define MT_MENU_TRANSPARENCY_100	  (WM_USER + 0x22B0)
+
+// Commands of the keyboard shortcuts only: one step of 10% more or less transparency
+#define MT_CMD_TRANSPARENCY_MORE	  (WM_USER + 0x2310)
+#define MT_CMD_TRANSPARENCY_LESS	  (WM_USER + 0x2320)
 
 // Tray
 #define MT_TRAY_MESSAGE				  (WM_USER + 0x200)
