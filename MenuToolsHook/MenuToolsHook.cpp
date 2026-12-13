@@ -6,7 +6,7 @@
 
 #include "MenuCommon/TrayIcon.h"
 
-#define WM_GETSYSMENU						0x313
+#define WM_GETSYSMENU 0x313
 
 // Process messages
 LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
@@ -111,10 +111,9 @@ LRESULT CALLBACK HookProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
 // Sent messages
 LRESULT CALLBACK CallWndProc(
-	_In_  int nCode,
-	_In_  WPARAM wParam,
-	_In_  LPARAM lParam
-	)
+	_In_ int nCode,
+	_In_ WPARAM wParam,
+	_In_ LPARAM lParam)
 {
 	switch (nCode)
 	{
@@ -130,10 +129,9 @@ LRESULT CALLBACK CallWndProc(
 
 // Post messages
 LRESULT CALLBACK GetMsgProc(
-	_In_  int code,
-	_In_  WPARAM wParam,
-	_In_  LPARAM lParam
-	)
+	_In_ int code,
+	_In_ WPARAM wParam,
+	_In_ LPARAM lParam)
 {
 	switch (code)
 	{

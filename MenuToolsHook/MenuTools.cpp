@@ -49,7 +49,6 @@ BOOL MenuTools::Install(HWND hWnd)
 	if (!IsMenuItem(hMenuSystem, MT_MENU_MINIMIZE_TO_TRAY))
 	{
 		InsertMenu(hMenuSystem, SC_CLOSE, MF_BYCOMMAND | MF_STRING, MT_MENU_MINIMIZE_TO_TRAY, _T("Minimi&ze to Tray"));
-
 	}
 
 	if (!IsMenuItem(hMenuSystem, MT_MENU_SEPARATOR))
@@ -297,7 +296,7 @@ BOOL MenuTools::WndProc(HWND hWnd, WPARAM wParam, LPARAM lParam)
 
 		if (level)
 		{
-			// Set WS_EX_LAYERED on this window 
+			// Set WS_EX_LAYERED on this window
 			SetWindowLongPtr(hWnd, GWL_EXSTYLE, GetWindowLongPtr(hWnd, GWL_EXSTYLE) | WS_EX_LAYERED);
 			// Make this window % alpha
 			SetLayeredWindowAttributes(hWnd, NULL, (255 * (100 - level)) / 100, LWA_ALPHA);

@@ -21,7 +21,7 @@ Startup::~Startup()
 
 BOOL Startup::ParseFlags(LPCWSTR lpCmdLine)
 {
-	LPWSTR *szArglist;
+	LPWSTR* szArglist;
 	int nArgs;
 	szArglist = CommandLineToArgvW(lpCmdLine, &nArgs);
 	if (szArglist == NULL)
@@ -57,13 +57,13 @@ BOOL Startup::CreateJob()
 #if !MT_DEBUG_ONLY_X64
 	// Check if application x64 is running with a job
 	BOOL bIsJob;
-	if(!IsProcessInJob(GetCurrentProcess(), hJob, &bIsJob))
+	if (!IsProcessInJob(GetCurrentProcess(), hJob, &bIsJob))
 	{
 		return FALSE;
 	}
 
 	// Not running inside a job
-	if(!bIsJob)
+	if (!bIsJob)
 	{
 		return FALSE;
 	}
@@ -116,8 +116,8 @@ BOOL Startup::CreateJobChild()
 
 	// Creates a new process is created in a suspended state
 	if (!CreateProcess(MT_EXE_NAME64, NULL, NULL, NULL, FALSE,
-		CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB,
-		NULL, NULL, &si, &pi))
+			CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB,
+			NULL, NULL, &si, &pi))
 	{
 		return FALSE;
 	}

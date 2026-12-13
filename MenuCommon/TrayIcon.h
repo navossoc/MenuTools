@@ -1,7 +1,7 @@
 #include <map>
 #include <ShellAPI.h>
 
-#define TRAYICON_MESSAGE		MT_HOOK_MSG_TRAY
+#define TRAYICON_MESSAGE MT_HOOK_MSG_TRAY
 
 class TrayIcon
 {

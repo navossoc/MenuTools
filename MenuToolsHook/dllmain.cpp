@@ -2,9 +2,8 @@
 #include "pch.h"
 
 BOOL APIENTRY DllMain(HMODULE hModule,
-	DWORD  ul_reason_for_call,
-	LPVOID lpReserved
-	)
+	DWORD ul_reason_for_call,
+	LPVOID lpReserved)
 {
 	UNREFERENCED_PARAMETER(hModule);
 	UNREFERENCED_PARAMETER(ul_reason_for_call);
@@ -12,4 +11,3 @@ BOOL APIENTRY DllMain(HMODULE hModule,
 
 	return TRUE;
 }
-
