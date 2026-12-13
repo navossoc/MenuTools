@@ -23,6 +23,51 @@ namespace
 		L"RollUp"
 	};
 
+	// Reads the order of the menu items from their names, separated by commas
+	void ParseMenuOrder(const wchar_t* text, uint8_t (&order)[MT_ITEM_ID_COUNT])
+	{
+		uint8_t ids[MT_ITEM_ID_COUNT] = {};
+		uint32_t count = 0;
+
+		std::wstring list(text);
+		size_t start = 0;
+		while (start <= list.size() && count < MT_ITEM_ID_COUNT)
+		{
+			size_t comma = list.find(L',', start);
+			if (comma == std::wstring::npos)
+			{
+				comma = list.size();
+			}
+
+			// Trim whitespace
+			size_t first = start;
+			size_t last = comma;
+			while (first < last && iswspace(list[first]))
+			{
+				++first;
+			}
+			while (last > first && iswspace(list[last - 1]))
+			{
+				--last;
+			}
+
+			const std::wstring name = list.substr(first, last - first);
+			for (uint8_t id = 0; id < MT_ITEM_ID_COUNT; ++id)
+			{
+				if (_wcsicmp(name.c_str(), kMenuItemKeys[id]) == 0)
+				{
+					ids[count++] = id;
+					break;
+				}
+			}
+
+			start = comma + 1;
+		}
+
+		// Unknown and repeated names are ignored, and the missing items go to the end
+		NormalizeMenuOrder(ids, count, order);
+	}
+
 	void WriteIniUInt(const std::wstring& path, const wchar_t* section, const wchar_t* key, uint32_t value)
 	{
 		wchar_t buf[32] = {};
@@ -124,6 +169,10 @@ namespace SettingsManager
 			}
 		}
 
+		wchar_t order[256] = {};
+		GetPrivateProfileStringW(L"MenuItems", L"Order", L"", order, ARRAYSIZE(order), iniPath.c_str());
+		ParseMenuOrder(order, out.menuOrder);
+
 		out.middleClickAction = static_cast<uint32_t>(
 			GetPrivateProfileIntW(L"Mouse", L"MiddleClickTitleBar", MT_MIDDLE_ROLL_UP, iniPath.c_str()));
 		if (out.middleClickAction > MT_MIDDLE_ALWAYS_ON_TOP)
@@ -165,6 +214,20 @@ namespace SettingsManager
 			WriteIniUInt(iniPath, L"MenuItems", kMenuItemKeys[id], (in.menuItemsMask & MenuItemIdToFlag(id)) ? 1 : 0);
 		}
 
+		std::wstring order;
+		for (uint8_t id : in.menuOrder)
+		{
+			if (id < MT_ITEM_ID_COUNT)
+			{
+				if (!order.empty())
+				{
+					order += L',';
+				}
+				order += kMenuItemKeys[id];
+			}
+		}
+		WritePrivateProfileStringW(L"MenuItems", L"Order", order.c_str(), iniPath.c_str());
+
 		WriteIniUInt(iniPath, L"Mouse", L"MiddleClickTitleBar", in.middleClickAction);
 
 		// Clear the old exclusions before writing
@@ -188,6 +251,7 @@ namespace SettingsManager
 		out.magic = MT_SHARED_CONFIG_MAGIC;
 		out.structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
 		out.menuItemsMask = in.menuItemsMask & MT_ITEM_ALL;
+		NormalizeMenuOrder(in.menuOrder, MT_ITEM_ID_COUNT, out.menuOrder);
 		out.middleClickAction = in.middleClickAction;
 
 		uint32_t idx = 0;

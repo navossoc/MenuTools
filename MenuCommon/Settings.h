@@ -13,6 +13,9 @@ struct AppSettings
 	// [MenuItems] Priority, Transparency, AlwaysOnTop, MinimizeToTray, RollUp: 1 shows the item in the system menu
 	uint32_t menuItemsMask = MT_ITEM_ALL;
 
+	// [MenuItems] Order: the same names, separated by commas, in the order of the items in the menu
+	uint8_t menuOrder[MT_ITEM_ID_COUNT] = { MT_ITEM_ID_PRIORITY, MT_ITEM_ID_TRANSPARENCY, MT_ITEM_ID_ALWAYS_ON_TOP, MT_ITEM_ID_MINIMIZE_TO_TRAY, MT_ITEM_ID_ROLL_UP };
+
 	// [Mouse] MiddleClickTitleBar: 0 = disabled, 1 = roll-up, 2 = minimize to tray, 3 = always on top
 	uint32_t middleClickAction = MT_MIDDLE_ROLL_UP;
 

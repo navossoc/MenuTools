@@ -7,7 +7,7 @@
 #include "Defines.h"
 
 constexpr uint32_t MT_SHARED_CONFIG_MAGIC = 0x4D544332u; // 'MTC2'
-constexpr uint32_t MT_SHARED_CONFIG_STRUCT_VERSION = 2u;
+constexpr uint32_t MT_SHARED_CONFIG_STRUCT_VERSION = 3u;
 
 // Processes excluded from the hooks (issue #23)
 constexpr uint32_t MT_MAX_EXCLUSIONS = 64u;
@@ -41,6 +41,29 @@ inline uint32_t MenuItemIdToFlag(uint32_t id)
 	return (id < MT_ITEM_ID_COUNT) ? (1u << id) : 0u;
 }
 
+// Order of the items in the system menu: the valid IDs of the source, without repeating them, then the
+// ones missing, in their default order
+inline void NormalizeMenuOrder(const uint8_t* source, uint32_t count, uint8_t (&order)[MT_ITEM_ID_COUNT])
+{
+	bool seen[MT_ITEM_ID_COUNT] = {};
+	uint32_t n = 0;
+	for (uint32_t i = 0; i < count && n < MT_ITEM_ID_COUNT; i++)
+	{
+		if (source[i] < MT_ITEM_ID_COUNT && !seen[source[i]])
+		{
+			seen[source[i]] = true;
+			order[n++] = source[i];
+		}
+	}
+	for (uint8_t id = 0; id < MT_ITEM_ID_COUNT; id++)
+	{
+		if (!seen[id])
+		{
+			order[n++] = id;
+		}
+	}
+}
+
 // Action of the middle click on the title bar
 enum MiddleClickAction : uint32_t
 {
@@ -58,6 +81,7 @@ struct SharedConfig
 	uint32_t structVersion;
 	volatile LONG revision;
 	uint32_t menuItemsMask;
+	uint8_t menuOrder[MT_ITEM_ID_COUNT];
 	uint32_t middleClickAction;
 	uint32_t exclusionCount;
 	wchar_t exclusions[MT_MAX_EXCLUSIONS][MT_MAX_PROC_NAME];
@@ -124,6 +148,7 @@ public:
 		m_pView->magic = MT_SHARED_CONFIG_MAGIC;
 		m_pView->structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
 		m_pView->menuItemsMask = MT_ITEM_ALL;
+		NormalizeMenuOrder(nullptr, 0, m_pView->menuOrder);
 		m_pView->middleClickAction = MT_MIDDLE_ROLL_UP;
 		InterlockedIncrement(&m_pView->revision);
 		return true;
@@ -140,6 +165,7 @@ public:
 		m_pView->magic = MT_SHARED_CONFIG_MAGIC;
 		m_pView->structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
 		m_pView->menuItemsMask = cfg.menuItemsMask;
+		NormalizeMenuOrder(cfg.menuOrder, MT_ITEM_ID_COUNT, m_pView->menuOrder);
 		m_pView->middleClickAction = cfg.middleClickAction;
 
 		const uint32_t count = (cfg.exclusionCount < MT_MAX_EXCLUSIONS) ? cfg.exclusionCount : MT_MAX_EXCLUSIONS;

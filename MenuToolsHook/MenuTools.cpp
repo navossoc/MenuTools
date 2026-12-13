@@ -368,13 +368,24 @@ BOOL MenuTools::Install(HWND hWnd)
 		return FALSE;
 	}
 
-	// Items chosen in the settings (all of them while MenuTools is not running), then the separator
+	// Items chosen in the settings, in their order (all of them, in the default order, while MenuTools is not
+	// running), then the separator
 	SharedConfig cfg;
-	const uint32_t mask = ReadSharedConfig(cfg) ? cfg.menuItemsMask : MT_ITEM_ALL;
+	uint32_t mask = MT_ITEM_ALL;
+	uint8_t order[MT_ITEM_ID_COUNT];
+	if (ReadSharedConfig(cfg))
+	{
+		mask = cfg.menuItemsMask;
+		NormalizeMenuOrder(cfg.menuOrder, MT_ITEM_ID_COUNT, order);
+	}
+	else
+	{
+		NormalizeMenuOrder(nullptr, 0, order);
+	}
 
 	UINT roles[MT_ITEM_ID_COUNT + 1];
 	UINT roleCount = 0;
-	for (UINT id = 0; id < MT_ITEM_ID_COUNT; id++)
+	for (uint8_t id : order)
 	{
 		if (mask & MenuItemIdToFlag(id))
 		{

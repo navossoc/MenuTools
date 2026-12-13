@@ -124,6 +124,96 @@ namespace
 		UpdateExclusionButtons(hPage);
 	}
 
+	// Menu items page: the buttons are enabled when the selected item can be moved
+	void UpdateMenuItemButtons(HWND hPage)
+	{
+		HWND hList = GetDlgItem(hPage, IDC_SET_MENU_ITEMS);
+		const int selected = ListView_GetNextItem(hList, -1, LVNI_SELECTED);
+		EnableWindow(GetDlgItem(hPage, IDC_SET_MENU_UP), selected > 0);
+		EnableWindow(GetDlgItem(hPage, IDC_SET_MENU_DOWN), selected >= 0 && selected < ListView_GetItemCount(hList) - 1);
+	}
+
+	// Sets the item and the check box of a row
+	void SetMenuItemRow(HWND hList, int index, LPARAM id, BOOL bChecked)
+	{
+		LVITEM item = {};
+		item.mask = LVIF_TEXT | LVIF_PARAM;
+		item.iItem = index;
+		item.pszText = const_cast<LPTSTR>(kMenuItems[id]);
+		item.lParam = id;
+		ListView_SetItem(hList, &item);
+		ListView_SetCheckState(hList, index, bChecked);
+	}
+
+	// Moves the selected item up (-1) or down (+1)
+	void MoveMenuItem(HWND hPage, int delta)
+	{
+		HWND hList = GetDlgItem(hPage, IDC_SET_MENU_ITEMS);
+		const int from = ListView_GetNextItem(hList, -1, LVNI_SELECTED);
+		const int to = from + delta;
+		if (from < 0 || to < 0 || to >= ListView_GetItemCount(hList))
+		{
+			return;
+		}
+
+		// Swap the rows
+		LVITEM itemFrom = {};
+		itemFrom.mask = LVIF_PARAM;
+		itemFrom.iItem = from;
+		LVITEM itemTo = itemFrom;
+		itemTo.iItem = to;
+		if (!ListView_GetItem(hList, &itemFrom) || !ListView_GetItem(hList, &itemTo))
+		{
+			return;
+		}
+		const BOOL bCheckedFrom = ListView_GetCheckState(hList, from);
+		const BOOL bCheckedTo = ListView_GetCheckState(hList, to);
+		SetMenuItemRow(hList, from, itemTo.lParam, bCheckedTo);
+		SetMenuItemRow(hList, to, itemFrom.lParam, bCheckedFrom);
+
+		// The selection follows the moved item
+		ListView_SetItemState(hList, to, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+		ListView_EnsureVisible(hList, to, FALSE);
+		SetFocus(hList);
+		UpdateMenuItemButtons(hPage);
+	}
+
+	// Puts the items back in their default order, keeping their check boxes and the selected item
+	void ResetMenuItemOrder(HWND hPage)
+	{
+		HWND hList = GetDlgItem(hPage, IDC_SET_MENU_ITEMS);
+		BOOL bChecked[MT_ITEM_ID_COUNT] = {};
+		int selectedId = -1;
+		const int count = ListView_GetItemCount(hList);
+		for (int i = 0; i < count; i++)
+		{
+			LVITEM item = {};
+			item.mask = LVIF_PARAM | LVIF_STATE;
+			item.stateMask = LVIS_SELECTED;
+			item.iItem = i;
+			if (ListView_GetItem(hList, &item) && item.lParam >= 0 && item.lParam < MT_ITEM_ID_COUNT)
+			{
+				bChecked[item.lParam] = ListView_GetCheckState(hList, i);
+				if (item.state & LVIS_SELECTED)
+				{
+					selectedId = (int)item.lParam;
+				}
+			}
+		}
+
+		for (int id = 0; id < MT_ITEM_ID_COUNT && id < count; id++)
+		{
+			SetMenuItemRow(hList, id, id, bChecked[id]);
+		}
+
+		if (selectedId >= 0)
+		{
+			ListView_SetItemState(hList, selectedId, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+			ListView_EnsureVisible(hList, selectedId, FALSE);
+		}
+		UpdateMenuItemButtons(hPage);
+	}
+
 	void LoadControls(const DialogState& state)
 	{
 		const AppSettings& settings = *state.pSettings;
@@ -149,17 +239,19 @@ namespace
 		column.cx = rcList.right - rcList.left;
 		ListView_InsertColumn(hList, 0, &column);
 
-		for (UINT id = 0; id < MT_ITEM_ID_COUNT; id++)
+		for (int i = 0; i < MT_ITEM_ID_COUNT; i++)
 		{
+			const UINT id = settings.menuOrder[i];
 			LVITEM item = {};
 			item.mask = LVIF_TEXT | LVIF_PARAM;
-			item.iItem = (int)id;
+			item.iItem = i;
 			item.pszText = const_cast<LPTSTR>(kMenuItems[id]);
 			item.lParam = (LPARAM)id;
 			const int index = ListView_InsertItem(hList, &item);
 			ListView_SetCheckState(hList, index, (settings.menuItemsMask & MenuItemIdToFlag(id)) ? TRUE : FALSE);
 		}
 		ListView_SetItemState(hList, 0, LVIS_FOCUSED, LVIS_FOCUSED);
+		UpdateMenuItemButtons(hPage);
 
 		// Mouse
 		hPage = state.hPages[PAGE_MOUSE];
@@ -194,7 +286,15 @@ namespace
 			LVITEM item = {};
 			item.mask = LVIF_PARAM;
 			item.iItem = i;
-			if (ListView_GetItem(hList, &item) && ListView_GetCheckState(hList, i))
+			if (!ListView_GetItem(hList, &item))
+			{
+				continue;
+			}
+			if (i < MT_ITEM_ID_COUNT)
+			{
+				settings.menuOrder[i] = (uint8_t)item.lParam;
+			}
+			if (ListView_GetCheckState(hList, i))
 			{
 				settings.menuItemsMask |= MenuItemIdToFlag((UINT)item.lParam);
 			}
@@ -236,6 +336,7 @@ namespace
 		return bStartupTask != state.bStartupTask ||
 			   shown.hideTrayIcon != saved.hideTrayIcon ||
 			   shown.menuItemsMask != saved.menuItemsMask ||
+			   memcmp(shown.menuOrder, saved.menuOrder, sizeof(saved.menuOrder)) != 0 ||
 			   shown.middleClickAction != saved.middleClickAction ||
 			   shownExclusions != savedExclusions;
 	}
@@ -302,9 +403,28 @@ namespace
 			// Same background as the tab control
 			EnableThemeDialogTexture(hPage, ETDT_ENABLETAB);
 			return FALSE;
+		case WM_NOTIFY:
+		{
+			LPNMHDR pHeader = (LPNMHDR)lParam;
+			if (pHeader->idFrom == IDC_SET_MENU_ITEMS && pHeader->code == LVN_ITEMCHANGED &&
+				(((LPNMLISTVIEW)lParam)->uChanged & LVIF_STATE))
+			{
+				UpdateMenuItemButtons(hPage);
+			}
+			break;
+		}
 		case WM_COMMAND:
 			switch (LOWORD(wParam))
 			{
+			case IDC_SET_MENU_UP:
+				MoveMenuItem(hPage, -1);
+				return TRUE;
+			case IDC_SET_MENU_DOWN:
+				MoveMenuItem(hPage, +1);
+				return TRUE;
+			case IDC_SET_MENU_RESET:
+				ResetMenuItemOrder(hPage);
+				return TRUE;
 			case IDC_SET_EXCL_ADD:
 				AddExclusion(hPage);
 				return TRUE;
