@@ -207,6 +207,11 @@
       <UACExecutionLevel>HighestAvailable</UACExecutionLevel>
     </Link>
   </ItemDefinitionGroup>
+  <ItemDefinitionGroup>
+    <Manifest>
+      <AdditionalManifestFiles>MenuTools.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+    </Manifest>
+  </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="..\MenuCommon\Defines.h" />
     <ClInclude Include="..\MenuCommon\Logger.h" />
@@ -226,6 +231,9 @@
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="MenuTools.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Manifest Include="MenuTools.manifest" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="MenuTools.ico" />
