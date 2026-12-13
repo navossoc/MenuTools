@@ -76,6 +76,15 @@ enum MenuItemRole
 	ROLE_SEPARATOR
 };
 
+// Role of each item of the settings, in the order of MenuItemId
+static const UINT kItemRoles[MT_ITEM_ID_COUNT] = {
+	ROLE_PRIORITY,
+	ROLE_TRANSPARENCY,
+	ROLE_ALWAYS_ON_TOP,
+	ROLE_MINIMIZE_TO_TRAY,
+	ROLE_ROLL_UP
+};
+
 // Every command ID used in the menu, before the offset of the window is added
 static const UINT kCommandIds[] = {
 	MT_MENU_PRIORITY,
@@ -252,6 +261,99 @@ static BOOL DeleteOwnedItem(HMENU hMenu, UINT role)
 	return DeleteMenu(hMenu, pos, MF_BYPOSITION);
 }
 
+// Deletes all the MenuTools items
+static BOOL DeleteOwnedItems(HMENU hMenu)
+{
+	BOOL bRemoved = FALSE;
+	for (UINT role = ROLE_PRIORITY; role <= ROLE_SEPARATOR; role++)
+	{
+		if (DeleteOwnedItem(hMenu, role))
+		{
+			bRemoved = TRUE;
+		}
+	}
+	return bRemoved;
+}
+
+// Gets the roles of the MenuTools items, in their order in the menu; returns how many there are
+static UINT GetOwnedRoles(HMENU hMenu, UINT* pRoles, UINT maxRoles)
+{
+	UINT found = 0;
+	const int count = GetMenuItemCount(hMenu);
+	for (int pos = 0; pos < count; pos++)
+	{
+		MENUITEMINFO mii = { sizeof(MENUITEMINFO) };
+		mii.fMask = MIIM_DATA;
+		if (GetMenuItemInfo(hMenu, pos, TRUE, &mii) &&
+			mii.dwItemData >= MT_MENU_ITEM_DATA + ROLE_PRIORITY && mii.dwItemData <= MT_MENU_ITEM_DATA + ROLE_SEPARATOR)
+		{
+			if (found < maxRoles)
+			{
+				pRoles[found] = (UINT)(mii.dwItemData - MT_MENU_ITEM_DATA);
+			}
+			found++;
+		}
+	}
+	return found;
+}
+
+// Inserts the MenuTools item with the role
+static VOID InsertItem(HMENU hMenuSystem, UINT role, UINT offset)
+{
+	switch (role)
+	{
+	case ROLE_PRIORITY:
+	{
+		HMENU hMenuPriority = CreatePopupMenu();
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_REALTIME + offset, _T("&Realtime"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_HIGH + offset, _T("&High"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_ABOVE_NORMAL + offset, _T("&Above normal"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_NORMAL + offset, _T("&Normal"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_BELOW_NORMAL + offset, _T("&Below normal"));
+		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_LOW + offset, _T("&Low"));
+		if (!InsertOwnedItem(hMenuSystem, ROLE_PRIORITY, MT_MENU_PRIORITY + offset, _T("&Priority"), hMenuPriority))
+		{
+			DestroyMenu(hMenuPriority);
+		}
+		break;
+	}
+	case ROLE_TRANSPARENCY:
+	{
+		HMENU hMenuTransparency = CreatePopupMenu();
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_0 + offset, _T("&0% (Opaque)"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_10 + offset, _T("&10%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_20 + offset, _T("&20%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_30 + offset, _T("&30%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_40 + offset, _T("&40%"));
+		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_50 + offset, _T("&50%"));
+		if (!InsertOwnedItem(hMenuSystem, ROLE_TRANSPARENCY, MT_MENU_TRANSPARENCY + offset, _T("&Transparency"), hMenuTransparency))
+		{
+			DestroyMenu(hMenuTransparency);
+		}
+		break;
+	}
+	case ROLE_ALWAYS_ON_TOP:
+		InsertOwnedItem(hMenuSystem, ROLE_ALWAYS_ON_TOP, MT_MENU_ALWAYS_ON_TOP + offset, _T("&Always on Top"), NULL);
+		break;
+	case ROLE_MINIMIZE_TO_TRAY:
+		InsertOwnedItem(hMenuSystem, ROLE_MINIMIZE_TO_TRAY, MT_MENU_MINIMIZE_TO_TRAY + offset, _T("Minimi&ze to Tray"), NULL);
+		break;
+	case ROLE_ROLL_UP:
+		InsertOwnedItem(hMenuSystem, ROLE_ROLL_UP, MT_MENU_ROLL_UP + offset, _T("Roll-&up"), NULL);
+		break;
+	case ROLE_SEPARATOR:
+		InsertOwnedItem(hMenuSystem, ROLE_SEPARATOR, MT_MENU_SEPARATOR + offset, NULL, NULL);
+		break;
+	}
+}
+
+// Reads the settings published by the primary process
+static BOOL ReadSharedConfig(SharedConfig& cfg)
+{
+	SRWLockGuard guard(&lockSharedConfig);
+	return sharedConfig.Read(cfg);
+}
+
 BOOL MenuTools::Install(HWND hWnd)
 {
 	// Visible window
@@ -265,6 +367,28 @@ BOOL MenuTools::Install(HWND hWnd)
 	{
 		return FALSE;
 	}
+
+	// Items chosen in the settings (all of them while MenuTools is not running), then the separator
+	SharedConfig cfg;
+	const uint32_t mask = ReadSharedConfig(cfg) ? cfg.menuItemsMask : MT_ITEM_ALL;
+
+	UINT roles[MT_ITEM_ID_COUNT + 1];
+	UINT roleCount = 0;
+	for (UINT id = 0; id < MT_ITEM_ID_COUNT; id++)
+	{
+		if (mask & MenuItemIdToFlag(id))
+		{
+			roles[roleCount++] = kItemRoles[id];
+		}
+	}
+
+	// No item: remove the ones installed before
+	if (roleCount == 0)
+	{
+		Uninstall(hWnd);
+		return FALSE;
+	}
+	roles[roleCount++] = ROLE_SEPARATOR;
 
 	// Keep the offset of the window while its items are in the menu, otherwise choose a free one
 	UINT offset = 0;
@@ -284,54 +408,16 @@ BOOL MenuTools::Install(HWND hWnd)
 		SetCommandOffset(hWnd, offset);
 	}
 
-	if (!FindOwnedItem(hMenuSystem, ROLE_PRIORITY, NULL))
+	// Items missing, not chosen anymore or out of order: insert them again, in the order of the settings
+	UINT current[ROLE_SEPARATOR];
+	const UINT currentCount = GetOwnedRoles(hMenuSystem, current, ARRAYSIZE(current));
+	if (currentCount != roleCount || memcmp(current, roles, roleCount * sizeof(UINT)) != 0)
 	{
-		HMENU hMenuPriority = CreatePopupMenu();
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_REALTIME + offset, _T("&Realtime"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_HIGH + offset, _T("&High"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_ABOVE_NORMAL + offset, _T("&Above normal"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_NORMAL + offset, _T("&Normal"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_BELOW_NORMAL + offset, _T("&Below normal"));
-		AppendMenu(hMenuPriority, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_PRIORITY_LOW + offset, _T("&Low"));
-		if (!InsertOwnedItem(hMenuSystem, ROLE_PRIORITY, MT_MENU_PRIORITY + offset, _T("&Priority"), hMenuPriority))
+		DeleteOwnedItems(hMenuSystem);
+		for (UINT i = 0; i < roleCount; i++)
 		{
-			DestroyMenu(hMenuPriority);
+			InsertItem(hMenuSystem, roles[i], offset);
 		}
-	}
-
-	if (!FindOwnedItem(hMenuSystem, ROLE_TRANSPARENCY, NULL))
-	{
-		HMENU hMenuTransparency = CreatePopupMenu();
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_0 + offset, _T("&0% (Opaque)"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_10 + offset, _T("&10%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_20 + offset, _T("&20%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_30 + offset, _T("&30%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_40 + offset, _T("&40%"));
-		AppendMenu(hMenuTransparency, MF_BYCOMMAND | MF_ENABLED | MF_STRING, MT_MENU_TRANSPARENCY_50 + offset, _T("&50%"));
-		if (!InsertOwnedItem(hMenuSystem, ROLE_TRANSPARENCY, MT_MENU_TRANSPARENCY + offset, _T("&Transparency"), hMenuTransparency))
-		{
-			DestroyMenu(hMenuTransparency);
-		}
-	}
-
-	if (!FindOwnedItem(hMenuSystem, ROLE_ALWAYS_ON_TOP, NULL))
-	{
-		InsertOwnedItem(hMenuSystem, ROLE_ALWAYS_ON_TOP, MT_MENU_ALWAYS_ON_TOP + offset, _T("&Always on Top"), NULL);
-	}
-
-	if (!FindOwnedItem(hMenuSystem, ROLE_MINIMIZE_TO_TRAY, NULL))
-	{
-		InsertOwnedItem(hMenuSystem, ROLE_MINIMIZE_TO_TRAY, MT_MENU_MINIMIZE_TO_TRAY + offset, _T("Minimi&ze to Tray"), NULL);
-	}
-
-	if (!FindOwnedItem(hMenuSystem, ROLE_ROLL_UP, NULL))
-	{
-		InsertOwnedItem(hMenuSystem, ROLE_ROLL_UP, MT_MENU_ROLL_UP + offset, _T("Roll-&up"), NULL);
-	}
-
-	if (!FindOwnedItem(hMenuSystem, ROLE_SEPARATOR, NULL))
-	{
-		InsertOwnedItem(hMenuSystem, ROLE_SEPARATOR, MT_MENU_SEPARATOR + offset, NULL, NULL);
 	}
 
 	return TRUE;
@@ -348,16 +434,7 @@ BOOL MenuTools::Uninstall(HWND hWnd)
 	}
 
 	// Delete only the items tagged as MenuTools items
-	BOOL bRemoved = FALSE;
-	for (UINT role = ROLE_PRIORITY; role <= ROLE_SEPARATOR; role++)
-	{
-		if (DeleteOwnedItem(hMenuSystem, role))
-		{
-			bRemoved = TRUE;
-		}
-	}
-
-	return bRemoved;
+	return DeleteOwnedItems(hMenuSystem);
 }
 
 VOID MenuTools::Status(HWND hWnd)
@@ -534,12 +611,9 @@ VOID MenuTools::RestoreAllFromTray()
 UINT MenuTools::GetMiddleClickAction()
 {
 	SharedConfig cfg;
+	if (ReadSharedConfig(cfg))
 	{
-		SRWLockGuard guard(&lockSharedConfig);
-		if (sharedConfig.Read(cfg))
-		{
-			return cfg.middleClickAction;
-		}
+		return cfg.middleClickAction;
 	}
 
 	// Without the settings (MenuTools is not running), keep the default action

@@ -7,11 +7,39 @@
 #include "Defines.h"
 
 constexpr uint32_t MT_SHARED_CONFIG_MAGIC = 0x4D544332u; // 'MTC2'
-constexpr uint32_t MT_SHARED_CONFIG_STRUCT_VERSION = 1u;
+constexpr uint32_t MT_SHARED_CONFIG_STRUCT_VERSION = 2u;
 
 // Processes excluded from the hooks (issue #23)
 constexpr uint32_t MT_MAX_EXCLUSIONS = 64u;
 constexpr uint32_t MT_MAX_PROC_NAME = 64u;
+
+// Items of the system menu, in their default order
+enum MenuItemId : uint8_t
+{
+	MT_ITEM_ID_PRIORITY = 0,
+	MT_ITEM_ID_TRANSPARENCY = 1,
+	MT_ITEM_ID_ALWAYS_ON_TOP = 2,
+	MT_ITEM_ID_MINIMIZE_TO_TRAY = 3,
+	MT_ITEM_ID_ROLL_UP = 4,
+	MT_ITEM_ID_COUNT = 5
+};
+
+// Items shown in the system menu, one bit per MenuItemId
+enum MenuItemFlags : uint32_t
+{
+	MT_ITEM_NONE = 0u,
+	MT_ITEM_PRIORITY = 1u << MT_ITEM_ID_PRIORITY,
+	MT_ITEM_TRANSPARENCY = 1u << MT_ITEM_ID_TRANSPARENCY,
+	MT_ITEM_ALWAYS_ON_TOP = 1u << MT_ITEM_ID_ALWAYS_ON_TOP,
+	MT_ITEM_MINIMIZE_TO_TRAY = 1u << MT_ITEM_ID_MINIMIZE_TO_TRAY,
+	MT_ITEM_ROLL_UP = 1u << MT_ITEM_ID_ROLL_UP,
+	MT_ITEM_ALL = MT_ITEM_PRIORITY | MT_ITEM_TRANSPARENCY | MT_ITEM_ALWAYS_ON_TOP | MT_ITEM_MINIMIZE_TO_TRAY | MT_ITEM_ROLL_UP
+};
+
+inline uint32_t MenuItemIdToFlag(uint32_t id)
+{
+	return (id < MT_ITEM_ID_COUNT) ? (1u << id) : 0u;
+}
 
 // Action of the middle click on the title bar
 enum MiddleClickAction : uint32_t
@@ -29,6 +57,7 @@ struct SharedConfig
 	uint32_t magic;
 	uint32_t structVersion;
 	volatile LONG revision;
+	uint32_t menuItemsMask;
 	uint32_t middleClickAction;
 	uint32_t exclusionCount;
 	wchar_t exclusions[MT_MAX_EXCLUSIONS][MT_MAX_PROC_NAME];
@@ -94,6 +123,7 @@ public:
 		ZeroMemory(m_pView, sizeof(SharedConfig));
 		m_pView->magic = MT_SHARED_CONFIG_MAGIC;
 		m_pView->structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
+		m_pView->menuItemsMask = MT_ITEM_ALL;
 		m_pView->middleClickAction = MT_MIDDLE_ROLL_UP;
 		InterlockedIncrement(&m_pView->revision);
 		return true;
@@ -109,6 +139,7 @@ public:
 		const LONG nextRev = m_pView->revision + 1;
 		m_pView->magic = MT_SHARED_CONFIG_MAGIC;
 		m_pView->structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
+		m_pView->menuItemsMask = cfg.menuItemsMask;
 		m_pView->middleClickAction = cfg.middleClickAction;
 
 		const uint32_t count = (cfg.exclusionCount < MT_MAX_EXCLUSIONS) ? cfg.exclusionCount : MT_MAX_EXCLUSIONS;

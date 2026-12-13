@@ -16,6 +16,7 @@ namespace
 	enum Page
 	{
 		PAGE_GENERAL,
+		PAGE_MENU_ITEMS,
 		PAGE_MOUSE,
 		PAGE_EXCLUSIONS,
 		PAGE_COUNT
@@ -27,8 +28,18 @@ namespace
 		int idd;
 	} kPages[PAGE_COUNT] = {
 		{ _T("General"), IDD_SETTINGS_GENERAL },
+		{ _T("Menu Items"), IDD_SETTINGS_MENUITEMS },
 		{ _T("Mouse"), IDD_SETTINGS_MOUSE },
 		{ _T("Exclusions"), IDD_SETTINGS_EXCLUSIONS }
+	};
+
+	// Text of each item of the system menu, in the order of MenuItemId
+	const LPCTSTR kMenuItems[MT_ITEM_ID_COUNT] = {
+		_T("Priority"),
+		_T("Transparency"),
+		_T("Always on Top"),
+		_T("Minimize to Tray"),
+		_T("Roll-up")
 	};
 
 	// Text of each middle click action, in the order of MiddleClickAction
@@ -126,6 +137,30 @@ namespace
 		SetDlgItemTextW(hPage, IDC_SET_CONFIG_PATH, SettingsManager::GetConfigFilePath(&bPortable).c_str());
 		SetDlgItemText(hPage, IDC_SET_CONFIG_MODE, bPortable ? _T("Portable mode: the settings are kept next to the executable.") : _T("The settings are kept in your user profile. To keep them next to the executable (portable mode), create a portable.txt file there."));
 
+		// Menu items, with a check box each
+		hPage = state.hPages[PAGE_MENU_ITEMS];
+		HWND hList = GetDlgItem(hPage, IDC_SET_MENU_ITEMS);
+		ListView_SetExtendedListViewStyle(hList, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT);
+
+		RECT rcList;
+		GetClientRect(hList, &rcList);
+		LVCOLUMN column = {};
+		column.mask = LVCF_WIDTH;
+		column.cx = rcList.right - rcList.left;
+		ListView_InsertColumn(hList, 0, &column);
+
+		for (UINT id = 0; id < MT_ITEM_ID_COUNT; id++)
+		{
+			LVITEM item = {};
+			item.mask = LVIF_TEXT | LVIF_PARAM;
+			item.iItem = (int)id;
+			item.pszText = const_cast<LPTSTR>(kMenuItems[id]);
+			item.lParam = (LPARAM)id;
+			const int index = ListView_InsertItem(hList, &item);
+			ListView_SetCheckState(hList, index, (settings.menuItemsMask & MenuItemIdToFlag(id)) ? TRUE : FALSE);
+		}
+		ListView_SetItemState(hList, 0, LVIS_FOCUSED, LVIS_FOCUSED);
+
 		// Mouse
 		hPage = state.hPages[PAGE_MOUSE];
 		for (LPCTSTR text : kMiddleClickActions)
@@ -148,6 +183,22 @@ namespace
 		// General
 		HWND hPage = state.hPages[PAGE_GENERAL];
 		settings.hideTrayIcon = IsDlgButtonChecked(hPage, IDC_SET_HIDETRAY) == BST_CHECKED;
+
+		// Menu items
+		hPage = state.hPages[PAGE_MENU_ITEMS];
+		HWND hList = GetDlgItem(hPage, IDC_SET_MENU_ITEMS);
+		settings.menuItemsMask = MT_ITEM_NONE;
+		const int itemCount = ListView_GetItemCount(hList);
+		for (int i = 0; i < itemCount; i++)
+		{
+			LVITEM item = {};
+			item.mask = LVIF_PARAM;
+			item.iItem = i;
+			if (ListView_GetItem(hList, &item) && ListView_GetCheckState(hList, i))
+			{
+				settings.menuItemsMask |= MenuItemIdToFlag((UINT)item.lParam);
+			}
+		}
 
 		// Mouse
 		hPage = state.hPages[PAGE_MOUSE];
@@ -184,6 +235,7 @@ namespace
 		const BOOL bStartupTask = IsDlgButtonChecked(state.hPages[PAGE_GENERAL], IDC_SET_STARTUP) == BST_CHECKED;
 		return bStartupTask != state.bStartupTask ||
 			   shown.hideTrayIcon != saved.hideTrayIcon ||
+			   shown.menuItemsMask != saved.menuItemsMask ||
 			   shown.middleClickAction != saved.middleClickAction ||
 			   shownExclusions != savedExclusions;
 	}
@@ -373,7 +425,7 @@ void SettingsDialog::Show(HINSTANCE hInstance, HWND hParent, AppSettings& settin
 		return;
 	}
 
-	INITCOMMONCONTROLSEX icc = { sizeof(INITCOMMONCONTROLSEX), ICC_TAB_CLASSES };
+	INITCOMMONCONTROLSEX icc = { sizeof(INITCOMMONCONTROLSEX), ICC_TAB_CLASSES | ICC_LISTVIEW_CLASSES };
 	InitCommonControlsEx(&icc);
 
 	DialogState state = { hInstance, &settings, onApply, Startup::IsStartupTaskEnabled(), {} };

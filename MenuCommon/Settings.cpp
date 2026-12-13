@@ -14,6 +14,15 @@ namespace
 	constexpr const wchar_t* kIniFileName = L"MenuTools.ini";
 	constexpr const wchar_t* kPortableFlagFile = L"portable.txt";
 
+	// Keys of the [MenuItems] section, in the order of MenuItemId
+	constexpr const wchar_t* kMenuItemKeys[MT_ITEM_ID_COUNT] = {
+		L"Priority",
+		L"Transparency",
+		L"AlwaysOnTop",
+		L"MinimizeToTray",
+		L"RollUp"
+	};
+
 	void WriteIniUInt(const std::wstring& path, const wchar_t* section, const wchar_t* key, uint32_t value)
 	{
 		wchar_t buf[32] = {};
@@ -106,6 +115,15 @@ namespace SettingsManager
 
 		out.hideTrayIcon = GetPrivateProfileIntW(L"General", L"HideTrayIcon", 0, iniPath.c_str()) != 0;
 
+		out.menuItemsMask = MT_ITEM_NONE;
+		for (uint32_t id = 0; id < MT_ITEM_ID_COUNT; ++id)
+		{
+			if (GetPrivateProfileIntW(L"MenuItems", kMenuItemKeys[id], 1, iniPath.c_str()) != 0)
+			{
+				out.menuItemsMask |= MenuItemIdToFlag(id);
+			}
+		}
+
 		out.middleClickAction = static_cast<uint32_t>(
 			GetPrivateProfileIntW(L"Mouse", L"MiddleClickTitleBar", MT_MIDDLE_ROLL_UP, iniPath.c_str()));
 		if (out.middleClickAction > MT_MIDDLE_ALWAYS_ON_TOP)
@@ -142,6 +160,11 @@ namespace SettingsManager
 
 		WriteIniUInt(iniPath, L"General", L"HideTrayIcon", in.hideTrayIcon ? 1 : 0);
 
+		for (uint32_t id = 0; id < MT_ITEM_ID_COUNT; ++id)
+		{
+			WriteIniUInt(iniPath, L"MenuItems", kMenuItemKeys[id], (in.menuItemsMask & MenuItemIdToFlag(id)) ? 1 : 0);
+		}
+
 		WriteIniUInt(iniPath, L"Mouse", L"MiddleClickTitleBar", in.middleClickAction);
 
 		// Clear the old exclusions before writing
@@ -164,6 +187,7 @@ namespace SettingsManager
 		ZeroMemory(&out, sizeof(out));
 		out.magic = MT_SHARED_CONFIG_MAGIC;
 		out.structVersion = MT_SHARED_CONFIG_STRUCT_VERSION;
+		out.menuItemsMask = in.menuItemsMask & MT_ITEM_ALL;
 		out.middleClickAction = in.middleClickAction;
 
 		uint32_t idx = 0;
