@@ -216,6 +216,7 @@
     <ClInclude Include="..\MenuCommon\Defines.h" />
     <ClInclude Include="..\MenuCommon\Logger.h" />
     <ClInclude Include="..\MenuCommon\Settings.h" />
+    <ClInclude Include="..\MenuCommon\SharedConfig.h" />
     <ClInclude Include="..\MenuCommon\TrayIcon.h" />
     <ClInclude Include="framework.h" />
     <ClInclude Include="Hooks.h" />

@@ -25,6 +25,7 @@
 #define MT_EXE_NAME_X64				  _T("MenuTools_x64.exe")
 #define MT_EXE_NAME_ARM64			  _T("MenuTools_ARM64.exe")
 #define MT_JOB_NAME					  _T("MenuToolsJob")
+#define MT_SHARED_CONFIG_NAME		  _T("Local\\MenuToolsSharedConfig")
 
 // Hook
 #define MT_HOOK_PROC_CWP			  "CallWndProc"

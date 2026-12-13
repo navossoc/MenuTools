@@ -24,6 +24,9 @@
     <ClInclude Include="..\MenuCommon\Logger.h">
       <Filter>MenuCommon</Filter>
     </ClInclude>
+    <ClInclude Include="..\MenuCommon\SharedConfig.h">
+      <Filter>MenuCommon</Filter>
+    </ClInclude>
     <ClInclude Include="..\MenuCommon\TrayIcon.h">
       <Filter>MenuCommon</Filter>
     </ClInclude>
