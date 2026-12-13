@@ -20,6 +20,10 @@ public:
 	// Stops the helpers cleanly (called when MenuTools quits)
 	VOID StopHelpers();
 
+	// Start with Windows: a scheduled task at logon, the same one created by the installer (issue #22)
+	static BOOL IsStartupTaskEnabled();
+	static BOOL SetStartupTask(BOOL bEnable);
+
 	int flags;
 
 	// Primary process: owns the job and the tray icon, and starts the helpers
@@ -29,6 +33,7 @@ private:
 	BOOL RedirectToNative(USHORT nativeMachine);
 	BOOL CreateJobChild(LPCWSTR lpExeName);
 
+	static DWORD RunSchtasks(LPCWSTR lpArgs);
 	static USHORT GetNativeMachine();
 	static LPCWSTR GetExeName(USHORT machine);
 	static void GetExePath(LPCWSTR lpExeName, LPWSTR lpExePath, size_t cchExePath);

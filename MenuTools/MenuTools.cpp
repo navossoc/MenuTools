@@ -4,6 +4,7 @@
 #include "framework.h"
 #include "MenuTools.h"
 #include "Hooks.h"
+#include "SettingsDialog.h"
 #include "Startup.h"
 
 #include "MenuCommon/Settings.h"
@@ -22,14 +23,21 @@ HWND g_hWnd;						 // current window handle
 TCHAR szTitle[MAX_LOADSTRING];		 // The title bar text
 TCHAR szWindowClass[MAX_LOADSTRING]; // the main window class name
 UINT uTrayId;
-TrayIcon* g_pTray = NULL; // tray icon of the primary process, if not hidden
+TrayIcon* g_pTray = NULL; // tray icon of the primary process
+BOOL g_bTrayHidden = FALSE;
 UINT g_uTaskbarCreated = 0;
 UINT g_uTrayRetries = 0;
+
+// Settings of the primary process, published to the hooked processes
+AppSettings g_settings;
+SharedConfigWriter g_sharedConfig;
 
 // Forward declarations of functions included in this code module:
 ATOM MyRegisterClass(HINSTANCE hInstance);
 BOOL InitInstance(HINSTANCE, int);
 void ShowTrayIcon();
+void ApplySettings(const AppSettings& settings);
+void OpenSettings();
 LRESULT CALLBACK WndProc(HWND, UINT, WPARAM, LPARAM);
 INT_PTR CALLBACK About(HWND, UINT, WPARAM, LPARAM);
 
@@ -66,21 +74,19 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 	}
 
 	// Settings, published to the hooked processes of every architecture (primary process only)
-	AppSettings settings;
-	SharedConfigWriter sharedConfig;
 	if (startup.bPrimary)
 	{
-		if (!SettingsManager::Load(settings))
+		if (!SettingsManager::Load(g_settings))
 		{
 			// Create the settings file with the default values, so they can be edited
-			SettingsManager::Save(settings);
+			SettingsManager::Save(g_settings);
 		}
 
 		SharedConfig cfg;
-		SettingsManager::ToSharedConfig(settings, cfg);
-		if (sharedConfig.Create())
+		SettingsManager::ToSharedConfig(g_settings, cfg);
+		if (g_sharedConfig.Create())
 		{
-			sharedConfig.Update(cfg);
+			g_sharedConfig.Update(cfg);
 		}
 	}
 
@@ -95,9 +101,9 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		return FALSE;
 	}
 
-	// Create tray icon (primary process only), unless it is hidden by the -hide flag or by the settings
+	// Create tray icon (primary process only); it is shown unless hidden by the -hide flag or by the settings
 	TrayIcon tray(g_hWnd);
-	if (startup.bPrimary && !(startup.flags & Startup::HIDE_TRAY) && !settings.hideTrayIcon)
+	if (startup.bPrimary)
 	{
 		tray.SetCallBackMessage(MT_TRAY_MESSAGE);
 		g_pTray = &tray;
@@ -107,7 +113,11 @@ int APIENTRY _tWinMain(_In_ HINSTANCE hInstance,
 		g_uTaskbarCreated = RegisterWindowMessage(_T("TaskbarCreated"));
 		ChangeWindowMessageFilterEx(g_hWnd, g_uTaskbarCreated, MSGFLT_ALLOW, NULL);
 
-		ShowTrayIcon();
+		g_bTrayHidden = (startup.flags & Startup::HIDE_TRAY) || g_settings.hideTrayIcon;
+		if (!g_bTrayHidden)
+		{
+			ShowTrayIcon();
+		}
 	}
 
 	// Install wide hooks
@@ -207,6 +217,44 @@ void ShowTrayIcon()
 }
 
 //
+//  FUNCTION: OpenSettings()
+//
+//  PURPOSE: Shows the settings window.
+//
+void OpenSettings()
+{
+	AppSettings settings = g_settings;
+	SettingsDialog::Show(hInst, g_hWnd, settings, ApplySettings);
+}
+
+//
+//  FUNCTION: ApplySettings(const AppSettings&)
+//
+//  PURPOSE: Applies the settings saved by the settings window to the running processes.
+//
+void ApplySettings(const AppSettings& settings)
+{
+	g_settings = settings;
+
+	// The hooked processes read the new settings right away
+	SharedConfig cfg;
+	SettingsManager::ToSharedConfig(g_settings, cfg);
+	g_sharedConfig.Update(cfg);
+
+	// Tray icon
+	if (g_settings.hideTrayIcon && !g_bTrayHidden)
+	{
+		KillTimer(g_hWnd, IDT_TRAY_RETRY);
+		g_pTray->Hide();
+	}
+	else if (!g_settings.hideTrayIcon && g_bTrayHidden)
+	{
+		ShowTrayIcon();
+	}
+	g_bTrayHidden = g_settings.hideTrayIcon;
+}
+
+//
 //  FUNCTION: WndProc(HWND, UINT, WPARAM, LPARAM)
 //
 //  PURPOSE:  Processes messages for the main window.
@@ -220,7 +268,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 	int wmId, wmEvent;
 
 	// The taskbar was created again, the tray icon must be added again
-	if (g_pTray && g_uTaskbarCreated && message == g_uTaskbarCreated)
+	if (g_pTray && !g_bTrayHidden && g_uTaskbarCreated && message == g_uTaskbarCreated)
 	{
 		ShowTrayIcon();
 		return 0;
@@ -256,9 +304,14 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 				SetForegroundWindow(hWnd);
 
 				HMENU hMenu = GetSubMenu(GetMenu(hWnd), 0);
+				SetMenuDefaultItem(hMenu, IDM_SETTINGS, FALSE);
 				TrackPopupMenuEx(hMenu, TPM_RIGHTBUTTON, pt.x, pt.y, hWnd, NULL);
 				PostMessage(hWnd, WM_NULL, 0, 0);
 			}
+			break;
+			case WM_LBUTTONDBLCLK:
+				OpenSettings();
+				break;
 			}
 		}
 
@@ -270,6 +323,9 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		// Parse the menu selections:
 		switch (wmId)
 		{
+		case IDM_SETTINGS:
+			OpenSettings();
+			break;
 		case IDM_ABOUT:
 			DialogBox(hInst, MAKEINTRESOURCE(IDD_ABOUTBOX), hWnd, About);
 			break;

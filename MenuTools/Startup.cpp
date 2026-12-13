@@ -310,3 +310,53 @@ void Startup::GetExePath(LPCWSTR lpExeName, LPWSTR lpExePath, size_t cchExePath)
 	}
 	wcscat_s(lpExePath, cchExePath, lpExeName);
 }
+
+// Runs schtasks.exe (from System32) without a window and returns its exit code
+DWORD Startup::RunSchtasks(LPCWSTR lpArgs)
+{
+	WCHAR szSchtasks[MAX_PATH] = {};
+	GetSystemDirectoryW(szSchtasks, MAX_PATH);
+	wcscat_s(szSchtasks, L"\\schtasks.exe");
+
+	WCHAR szCmdLine[MAX_PATH * 2] = {};
+	swprintf_s(szCmdLine, L"\"%s\" %s", szSchtasks, lpArgs);
+
+	STARTUPINFOW si = { sizeof(STARTUPINFOW) };
+	PROCESS_INFORMATION pi = {};
+	if (!CreateProcessW(szSchtasks, szCmdLine, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi))
+	{
+		return (DWORD)-1;
+	}
+
+	DWORD dwExitCode = (DWORD)-1;
+	if (WaitForSingleObject(pi.hProcess, 15000) == WAIT_OBJECT_0)
+	{
+		GetExitCodeProcess(pi.hProcess, &dwExitCode);
+	}
+
+	CloseHandle(pi.hThread);
+	CloseHandle(pi.hProcess);
+	return dwExitCode;
+}
+
+BOOL Startup::IsStartupTaskEnabled()
+{
+	return RunSchtasks(L"/Query /TN \"MenuTools\"") == 0;
+}
+
+BOOL Startup::SetStartupTask(BOOL bEnable)
+{
+	if (!bEnable)
+	{
+		return RunSchtasks(L"/Delete /TN \"MenuTools\" /F") == 0;
+	}
+
+	// The executable of the primary process, which asks for elevation: the task runs it with the
+	// highest privileges of the user, which Windows doesn't grant at logon to the other ways of starting
+	WCHAR szExePath[MAX_PATH] = {};
+	GetModuleFileNameW(NULL, szExePath, MAX_PATH);
+
+	WCHAR szArgs[MAX_PATH + 96] = {};
+	swprintf_s(szArgs, L"/Create /SC ONLOGON /TN \"MenuTools\" /TR \"'%s'\" /RL HIGHEST /F", szExePath);
+	return RunSchtasks(szArgs) == 0;
+}

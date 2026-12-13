@@ -225,6 +225,7 @@
     <ClInclude Include="Hooks.h" />
     <ClInclude Include="MenuTools.h" />
     <ClInclude Include="Resource.h" />
+    <ClInclude Include="SettingsDialog.h" />
     <ClInclude Include="Startup.h" />
     <ClInclude Include="targetver.h" />
   </ItemGroup>
@@ -233,6 +234,7 @@
     <ClCompile Include="..\MenuCommon\TrayIcon.cpp" />
     <ClCompile Include="Hooks.cpp" />
     <ClCompile Include="MenuTools.cpp" />
+    <ClCompile Include="SettingsDialog.cpp" />
     <ClCompile Include="Startup.cpp" />
   </ItemGroup>
   <ItemGroup>
