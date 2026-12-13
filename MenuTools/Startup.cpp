@@ -64,6 +64,9 @@ BOOL Startup::CreateJob()
 		return FALSE;
 	}
 
+	// Save the error right away, the calls below may overwrite it
+	const DWORD dwErr = GetLastError();
+
 #ifdef _WIN64
 #if !MT_DEBUG_ONLY_X64
 	// Check if application x64 is running with a job
@@ -82,7 +85,7 @@ BOOL Startup::CreateJob()
 #endif
 
 	// If the job already exists
-	if (GetLastError() == ERROR_ALREADY_EXISTS)
+	if (dwErr == ERROR_ALREADY_EXISTS)
 	{
 #ifdef _WIN64
 		// Close the job handle
