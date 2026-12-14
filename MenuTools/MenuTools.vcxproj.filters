@@ -82,6 +82,11 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\MenuCommon\Version.rc2">
+      <Filter>MenuCommon</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
     <ResourceCompile Include="MenuTools.rc">
       <Filter>Resource Files</Filter>
     </ResourceCompile>

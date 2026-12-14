@@ -1,0 +1,7 @@
+// Resources of the hook DLL: only its version
+
+#include <windows.h>
+
+#define MT_VERSION_FILETYPE	   VFT_DLL
+#define MT_VERSION_DESCRIPTION "MenuTools hook"
+#include "MenuCommon/Version.rc2"

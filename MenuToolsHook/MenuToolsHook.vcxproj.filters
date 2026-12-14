@@ -64,5 +64,13 @@
     <None Include="MenuToolsHook.def">
       <Filter>Source Files</Filter>
     </None>
+    <None Include="..\MenuCommon\Version.rc2">
+      <Filter>MenuCommon</Filter>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="MenuToolsHook.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
   </ItemGroup>
 </Project>

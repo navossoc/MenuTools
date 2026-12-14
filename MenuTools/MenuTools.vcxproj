@@ -208,6 +208,16 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>$(IntDir);$(ProjectDir)..;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <PreBuildEvent>
+      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\scripts\version.ps1" -Configuration $(Configuration) -OutDir "$(IntDir)."</Command>
+      <Message>Version from git (scripts\version.ps1)</Message>
+    </PreBuildEvent>
     <Link>
       <AdditionalOptions>/DEPENDENTLOADFLAG:0x800 %(AdditionalOptions)</AdditionalOptions>
     </Link>
@@ -244,6 +254,9 @@
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="MenuTools.manifest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\MenuCommon\Version.rc2" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="MenuTools.ico" />

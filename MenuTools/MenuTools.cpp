@@ -7,6 +7,7 @@
 #include "SettingsDialog.h"
 #include "Shortcuts.h"
 #include "Startup.h"
+#include "version.h"
 
 #include "MenuCommon/Settings.h"
 #include "MenuCommon/TrayIcon.h"
@@ -429,6 +430,8 @@ INT_PTR CALLBACK About(HWND hDlg, UINT message, WPARAM wParam, LPARAM lParam)
 	switch (message)
 	{
 	case WM_INITDIALOG:
+		// Version of the build, from git (scripts/version.ps1)
+		SetDlgItemText(hDlg, IDC_ABOUT_VERSION, _T("MenuTools, Version ") _T(MT_VERSION));
 		return (INT_PTR)TRUE;
 
 	case WM_COMMAND:

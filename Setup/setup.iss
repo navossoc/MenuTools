@@ -4,7 +4,33 @@
 #define CODESIGN                        FALSE
 
 #define MyAppName                       "MenuTools"
-#define MyAppVersion                    "1.0.2"
+; The version of the build, from git (scripts\version.ps1), read from the executable: X.Y.Z for a release,
+; R.<hash> otherwise ('*' in the hash, when the tree had changes, becomes "-dirty" in the file name)
+#define MyAppVersionExe                 AddBackslash(SourcePath) + "..\Release\MenuTools_x86.exe"
+#if !FileExists(MyAppVersionExe)
+  #error Build the Release configurations before the installer
+#endif
+#define MyAppVersion                    GetStringFileInfo(MyAppVersionExe, "ProductVersion")
+
+; Every executable and DLL must be from the same build: a configuration not built again after a commit would
+; be installed with the code of another version
+#define VersionOf(str FileName)         GetStringFileInfo(AddBackslash(SourcePath) + "..\Release\" + FileName, "ProductVersion")
+#if VersionOf("MenuToolsHook_x86.dll") != MyAppVersion
+  #error MenuToolsHook_x86.dll is not from the same build as MenuTools_x86.exe: build the Release configurations again
+#endif
+#if VersionOf("MenuTools_x64.exe") != MyAppVersion
+  #error MenuTools_x64.exe is not from the same build as MenuTools_x86.exe: build the Release configurations again
+#endif
+#if VersionOf("MenuToolsHook_x64.dll") != MyAppVersion
+  #error MenuToolsHook_x64.dll is not from the same build as MenuTools_x86.exe: build the Release configurations again
+#endif
+#if VersionOf("MenuTools_ARM64.exe") != MyAppVersion
+  #error MenuTools_ARM64.exe is not from the same build as MenuTools_x86.exe: build the Release configurations again
+#endif
+#if VersionOf("MenuToolsHook_ARM64.dll") != MyAppVersion
+  #error MenuToolsHook_ARM64.dll is not from the same build as MenuTools_x86.exe: build the Release configurations again
+#endif
+#define MyAppVersionFile                StringChange(MyAppVersion, "*", "-dirty")
 #define MyAppPublisher                  "Rafael Cossovan de França"
 #define MyAppURL                        "http://www.navossoc.com/menutools/"
 #define MyAppWindowClass                "MENUTOOLS"
@@ -16,6 +42,7 @@
 AppId={{D8935B4B-F013-4637-A25F-1531B35980A2}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#GetVersionNumbersString(MyAppVersionExe)}
 AppVerName={#MyAppName}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
@@ -27,7 +54,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=Setup\LICENSE.txt
 OutputDir=Release
-OutputBaseFilename=menutools-setup-{#MyAppVersion}
+OutputBaseFilename=menutools-setup-{#MyAppVersionFile}
 SetupIconFile=Setup\icon\MenuTools.ico
 SourceDir=..
 Compression=lzma
