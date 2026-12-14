@@ -1,0 +1,86 @@
+# Builds the release files (scripts\package.ps1) and publishes them as a draft release on GitHub.
+#
+#   push of a tag X.Y.Z   builds that tag and creates a draft release with its files, to review and publish
+#   manual run            builds the selected branch as a development version and keeps the files as a
+#                         workflow artifact, without a release (to test the workflow before a tag)
+
+name: Release
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Pinned: the projects use the v143 toolset (VS 2022), and windows-2025 moved to VS 2026, which has no v143 for ARM64
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # scripts\version.ps1 takes the version from the tag on HEAD
+          fetch-depth: 0
+
+      - name: Install Inno Setup 7
+        env:
+          # Pinned: to update, take the file and its SHA-256 from https://github.com/jrsoftware/issrc/releases
+          INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+          INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup.exe"
+          Invoke-WebRequest $env:INNO_URL -OutFile $installer
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash
+          if ($hash -ne $env:INNO_SHA256) {
+            throw "Inno Setup installer has the SHA-256 $hash, expected $env:INNO_SHA256"
+          }
+          $dir = "$env:ProgramFiles\Inno Setup 7"
+          $process = Start-Process $installer -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=`"$dir`"" -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Inno Setup installer failed (exit code $($process.ExitCode))"
+          }
+          if (-not (Test-Path "$dir\ISCC.exe")) {
+            throw "Missing $dir\ISCC.exe"
+          }
+          $dir | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Build and package
+        run: |
+          $flags = @()
+          if ($env:GITHUB_REF_TYPE -ne "tag") {
+            $flags += "-AllowDev"
+          }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package.ps1 @flags
+          if ($LASTEXITCODE -ne 0) {
+            throw "package.ps1 failed (exit code $LASTEXITCODE)"
+          }
+
+      - name: Check the version
+        if: github.ref_type == 'tag'
+        run: |
+          # The files are named after the version of the executables, which must be the tag being released
+          $setup = "Release\dist\menutools-setup-$env:GITHUB_REF_NAME.exe"
+          if (-not (Test-Path $setup)) {
+            throw "Missing ${setup}: the build is not version $env:GITHUB_REF_NAME"
+          }
+
+      - name: Create the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME (Get-ChildItem Release\dist -File).FullName --draft --verify-tag --title $env:GITHUB_REF_NAME --generate-notes
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh release create failed (exit code $LASTEXITCODE)"
+          }
+
+      - name: Upload the files
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: menutools-dist
+          path: Release/dist/
